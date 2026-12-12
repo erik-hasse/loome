@@ -33,7 +33,7 @@ Keep installed N14EV constraints in [AGENTS.md](AGENTS.md) in force across every
 
 ## Low effort
 
-- [ ] Add optional `max_pins` to a disconnect's init
+- [x] Limit disconnect capacity with `max_pins`, including shield drains. See `test_stable_conductors.py`.
 
 - [ ] **Explicit splice/junction DSL** — connections such as
   `power_1 >> power_2` intentionally render as a connector-adjacent splice, but read like a
@@ -97,7 +97,8 @@ Keep installed N14EV constraints in [AGENTS.md](AGENTS.md) in force across every
 
 - [ ] **Resolution follow-up** — keep moving callers onto the resolved graph and fabrication plan. Expand
   multi-instance class wiring into individual physical runs where the physical pairing is unambiguous.
-  Add stable endpoint identities independent of display names and an explicit parallel-conductor identifier.
+- [x] Support stable component identities, parallel conductors and explicit disconnect selection.
+  See `test_stable_conductors.py` for registry and netlist checks.
 - [ ] **Spec loader follow-up** — add a subprocess mode for isolating trusted specs with process-global side effects.
 
 - [x] Publish test coverage in the CI job summary and log missing lines.

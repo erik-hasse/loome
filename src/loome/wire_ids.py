@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from stat import S_IMODE
@@ -49,7 +50,7 @@ from .model import (
 )
 
 if TYPE_CHECKING:
-    from .harness import Harness
+    from .harness import Harness, ResolvedGraph
 
 
 @dataclass
@@ -89,13 +90,53 @@ def fingerprint_segment(seg: WireSegment) -> str:
     return segment_fingerprint(seg)
 
 
-def fingerprint_shield(sg: ShieldGroup, members: list[WireSegment]) -> str:
+def fingerprint_shield(
+    sg: ShieldGroup, members: list[WireSegment], instance_pins: Mapping[int, Pin] | None = None
+) -> str:
     label = sg.label.strip() if sg.label else ""
-    member_fps = sorted({fingerprint_segment(s) for s in members})
+    fingerprints = [segment_fingerprint(s, instance_pins) for s in members]
+    member_fps = sorted(set(fingerprints))
+    if any(member.conductor_id is not None for member in members):
+        if len(member_fps) != len(fingerprints):
+            duplicate = next(fp for fp in member_fps if fingerprints.count(fp) > 1)
+            raise ValueError(f"Duplicate wire fingerprint {duplicate!r} in shielded cable")
+        return "shield-conductors:" + json.dumps([label, member_fps], ensure_ascii=False)
     body = "|".join(member_fps)
     if label:
         return f"shield:{label}:{body}"
     return f"shield:{body}"
+
+
+def _stable_instance_pins(harness: Harness, graph: ResolvedGraph) -> dict[int, Pin]:
+    """Use the opting-in instance's identity for uniquely owned class wiring."""
+    explicit_ids = {component.stable_id for component in harness.components if component.stable_id is not None}
+    if not explicit_ids:
+        return {}
+
+    claimed: set[str] = set()
+    for component in harness.components:
+        key = component.stable_id or component.label
+        if key in explicit_ids:
+            if key in claimed:
+                raise ValueError(f"Duplicate component identity {key!r}")
+            claimed.add(key)
+
+    instance_pins = {}
+    for component, _, pin, effective in graph.pins:
+        if effective is pin or component.stable_id is None:
+            continue
+        if not any(
+            not (_is_local_segment(segment) or segment_touches_single_oval_shield(segment))
+            for segment in graph.connections_for(effective)
+        ):
+            continue
+        if len(graph.instances_for(effective)) != 1:
+            raise ValueError(
+                f"Component {component.label!r} uses stable_id with shared class wiring; "
+                "define per-instance wiring for that component"
+            )
+        instance_pins[id(effective)] = pin
+    return instance_pins
 
 
 # ── system resolution ──────────────────────────────────────────────────────
@@ -292,6 +333,8 @@ def assign_wire_ids(
     runs: list[_Run] = []
     graph = harness.resolve()
     all_segments = list(graph.segments)
+    instance_pins = _stable_instance_pins(harness, graph)
+
     shielded_seg_ids: set[int] = set()
     seen_sg: set[int] = set()
     for sg in harness.shield_groups:
@@ -302,7 +345,7 @@ def assign_wire_ids(
         if not members:
             continue
         shielded_seg_ids.update(map(id, members))
-        fp = fingerprint_shield(sg, members)
+        fp = fingerprint_shield(sg, members, instance_pins)
         system = _resolve_shield_system(sg, members, default_system)
         gauge_str = _format_gauge(_dominant_gauge(members))
         entry = _Entry(sg.label.strip() if sg.label else "", fp, system, "shield")
@@ -344,9 +387,9 @@ def assign_wire_ids(
 
         for dev_a, dev_b in zip(cbl.devices, cbl.devices[1:]):
             label_a = getattr(dev_a, "_component", None)
-            label_a = label_a.label if label_a is not None else type(dev_a).__name__
+            label_a = (label_a.stable_id or label_a.label) if label_a is not None else type(dev_a).__name__
             label_b = getattr(dev_b, "_component", None)
-            label_b = label_b.label if label_b is not None else type(dev_b).__name__
+            label_b = (label_b.stable_id or label_b.label) if label_b is not None else type(dev_b).__name__
             fp = f"canbus:{cbl.name}:{label_a}->{label_b}"
 
             entry = _Entry("", fp, system, "canbus")
@@ -355,7 +398,7 @@ def assign_wire_ids(
     for seg in all_segments:
         if id(seg) in shielded_seg_ids or _is_local_segment(seg):
             continue
-        fp = fingerprint_segment(seg)
+        fp = segment_fingerprint(seg, instance_pins)
         system = _require_system(seg, default_system)
         entry = _Entry(_segment_override(seg), fp, system, "segment")
         runs.append(_Run(entry, f"{system}{_format_gauge(seg.gauge)}{_format_color(seg)}", (seg,)))

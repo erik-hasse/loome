@@ -98,8 +98,28 @@ objects. After changing the spec, resolve and assign again. `plan_fabrication(ha
 `FabricationPlan` from assigned IDs. `plan.labels_for_segment(segment)` returns its run IDs in endpoint order.
 
 The Python API writes a sidecar by default when given a path. Use `persist=False` for preview, or pass
-`None` as the path to work entirely in memory. Duplicate fingerprints, including parallel wires with identical
-endpoints, and colliding IDs are rejected. Sidecar writes use atomic replacement.
+`None` as the path to work entirely in memory. Duplicate fingerprints and colliding IDs are rejected.
+Sidecar writes use atomic replacement.
+
+### Stable identities and parallel wires
+
+Use `Device("Display name", stable_id="source")` to keep wire IDs across component renames.
+For an existing instance wired directly, use its previous label as the stable ID and check the registry
+before saving. Shared class wiring needs explicit per-instance connections when ownership is ambiguous.
+
+Give parallel conductors distinct names and select the conductor at a disconnect.
+
+```python
+(a >> b).conductor_id("primary")
+a.connect(b, conductor_id="backup")
+mate = Disconnect("D", max_pins=1)
+mate.between(a, b, conductor_id="backup")
+```
+
+The netlist includes `stable_id` for components and `conductor_id` for segments. These keys
+identify the wiring independently of printed markings. Adding a conductor ID changes its registry
+fingerprint. Optional `max_pins` limits the count of occupied slots, including shield drains.
+Numbered and named slots each count once.
 
 ### Installed N14EV wing labels
 

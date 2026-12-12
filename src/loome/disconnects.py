@@ -8,12 +8,13 @@ from __future__ import annotations
 
 import copy
 from collections import deque
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, NoReturn
 
 from ._internal.endpoints import endpoint_description
 from ._internal.names import default_signal_name
-from .model import Pin, ShieldGroup, SpliceNode, Terminal, WireSegment
+from .model import Pin, ShieldGroup, SpliceNode, Terminal, WireSegment, _validate_identity
 from .ports import HSDB, RS232, CanBus, Port
 
 if TYPE_CHECKING:
@@ -46,17 +47,19 @@ class DisconnectPin:
         """Backward-compat: first bound segment (None if no segments yet)."""
         return self._segments[0] if self._segments else None
 
-    def between(self, a: object, b: object) -> DisconnectPin:
+    def between(self, a: object, b: object, *, conductor_id: str | None = None) -> DisconnectPin:
         """Bind the segment with endpoints {a, b} to this pin.
 
+        Set ``conductor_id`` to select one of several parallel conductors.
         Resolution is deferred — the segment lookup happens when the harness
         first iterates segments — so callers may declare the disconnect before
         the wires it sits on. Returns ``self`` for fluency.
         """
+        _validate_identity(conductor_id, "conductor_id")
         if self._disconnect is None:
-            _bind_disconnect_pin(self, a, b)
+            _bind_disconnect_pin(self, a, b, conductor_id)
             return self
-        self._disconnect._pending.append((self, a, b))
+        self._disconnect._pending.append((self, a, b, conductor_id))
         return self
 
 
@@ -66,6 +69,7 @@ class DisconnectPin:
 class Disconnect:
     """A standalone, inline connector pair (Molex, Deutsch DT, AMP MQS, ...).
 
+    ``max_pins`` caps the number of occupied slots, including shield drains.
     Pins are physical-layout metadata bolted onto already-declared wires. The
     `between(a, b)` API accepts either a single Pin pair (one disconnect pin)
     or a Port pair of the same type (one disconnect pin per inner segment).
@@ -93,12 +97,15 @@ class Disconnect:
                 if not val.signal_name:
                     val.signal_name = default_signal_name(attr_name)
 
-    def __init__(self, id: str, label: str = "", part_number: str = "") -> None:
+    def __init__(self, id: str, label: str = "", part_number: str = "", *, max_pins: int | None = None) -> None:
+        if max_pins is not None and (type(max_pins) is not int or max_pins < 1):
+            raise ValueError("max_pins must be a positive integer")
+        self.max_pins = max_pins
         self.id = id
         self.label = label
         self.part_number = part_number
         self._pins: dict[int | str, DisconnectPin] = {}
-        self._pending: list[tuple[DisconnectPin, object, object]] = []
+        self._pending: list[tuple[DisconnectPin, object, object, str | None]] = []
         self._pending_can: deque[tuple[DisconnectPin, DisconnectPin, CanBus, CanBus]] = deque()
         self._port_drains: list[tuple[DisconnectPin, list[DisconnectPin]]] = []
         self._optional_grounds: set[int] = set()
@@ -112,6 +119,7 @@ class Disconnect:
                     pin._disconnect = self
                     setattr(self, attr_name, pin)
                     self._pins[pin.number] = pin
+        self._check_capacity(len(self._pins))
 
     def resolve(self, harness: Harness | None = None, *, _active_ids: set[int] | None = None) -> None:
         """Resolve any pending ``between()`` bindings against now-existing wires.
@@ -126,13 +134,13 @@ class Disconnect:
         planned: dict[int, tuple[DisconnectPin, WireSegment]] = {}
         by_segment: dict[int, DisconnectPin] = {}
         unused_grounds: list[DisconnectPin] = []
-        for pin, a, b in self._pending:
-            seg = _find_segment_between(a, b)
+        for pin, a, b, conductor_id in self._pending:
+            seg = _find_segment_between(a, b, conductor_id, _active_ids)
             if seg is None and id(pin) in self._optional_grounds:
                 unused_grounds.append(pin)
                 continue
-            if seg is None or (_active_ids is not None and id(seg) not in _active_ids):
-                _raise_missing_segment(pin, a, b)
+            if seg is None:
+                _raise_missing_segment(pin, a, b, conductor_id)
             previous = planned.get(id(pin))
             if previous is not None and previous[1] is not seg:
                 raise ValueError(
@@ -143,6 +151,14 @@ class Disconnect:
             by_segment[id(seg)] = pin
         drains = _plan_shield_drains(self, [seg for _, seg in planned.values()], _active_ids)
 
+        existing_shields = {id(pin._shield_group) for pin in self._pins.values() if pin._shield_group is not None}
+        can_drains = {
+            id(port_a._high.shield_group)
+            for _, _, port_a, _ in self._pending_can
+            if harness is not None and port_a._high.shield_group is not None
+        }
+        self._check_capacity(len(self._pins) - len(unused_grounds) + len(drains) + len(can_drains - existing_shields))
+
         if self._pending_can and harness is not None:
             while self._pending_can:
                 h_pin, l_pin, port_a, port_b = self._pending_can[0]
@@ -151,7 +167,9 @@ class Disconnect:
 
         for pin, seg in planned.values():
             _attach_disconnect_pin_to_segment(pin, seg)
-        self._pending.clear()
+        if unused_grounds:
+            unused_ids = {id(pin) for pin in unused_grounds}
+            self._pending = [binding for binding in self._pending if id(binding[0]) not in unused_ids]
         for pin in unused_grounds:
             del self._pins[pin.number]
         self._optional_grounds.clear()
@@ -171,17 +189,38 @@ class Disconnect:
     def display_name(self) -> str:
         return self.label or self.id
 
+    def _check_capacity(self, count: int) -> None:
+        if self.max_pins is not None and count > self.max_pins:
+            raise ValueError(f"Disconnect {self.id!r} needs {count} pins but max_pins is {self.max_pins}")
+
+    def _allocate_pins(
+        self, requests: list[tuple[int | str | None, str, bool]], *, reuse: bool = False
+    ) -> list[DisconnectPin]:
+        """Stage a group of requested slots before changing the disconnect."""
+        pins = self._pins.copy()
+        optional = self._optional_grounds.copy()
+        allocated = []
+        for requested_number, signal_name, is_optional in requests:
+            number = requested_number
+            if number is None:
+                number = max((n for n in pins if isinstance(n, int)), default=0) + 1
+            pin = pins.get(number)
+            if pin is None:
+                pin = DisconnectPin(number, signal_name)
+                pin._disconnect = self
+                pins[number] = pin
+                if is_optional:
+                    optional.add(id(pin))
+            elif not reuse:
+                raise ValueError(f"Disconnect {self.id!r} already has a pin numbered {number!r}")
+            allocated.append(pin)
+        self._check_capacity(len(pins) - len(optional))
+        self._pins = pins
+        self._optional_grounds = optional
+        return allocated
+
     def _allocate_pin(self, number: int | str | None = None, signal_name: str = "") -> DisconnectPin:
-        """Create and register a new DisconnectPin. ``number=None`` auto-assigns."""
-        if number is None:
-            existing_ints = [n for n in self._pins if isinstance(n, int)]
-            number = (max(existing_ints) + 1) if existing_ints else 1
-        if number in self._pins:
-            raise ValueError(f"Disconnect {self.id!r} already has a pin numbered {number!r}")
-        pin = DisconnectPin(number=number, signal_name=signal_name)
-        pin._disconnect = self
-        self._pins[number] = pin
-        return pin
+        return self._allocate_pins([(number, signal_name, False)])[0]
 
     def between(
         self,
@@ -189,28 +228,23 @@ class Disconnect:
         b,
         *,
         pins: list[int | str] | None = None,
+        conductor_id: str | None = None,
     ) -> list[DisconnectPin]:
         """Bind one or more pre-declared segments to disconnect pins.
 
-        - ``Pin, Pin``: finds the single segment with endpoints {a, b}; one pin.
+        - Wire endpoints: find a segment with endpoints {a, b}, optionally selected by ``conductor_id``.
         - ``Port, Port`` (same subclass): enumerates per-rail segments and binds
           each to its own auto- or explicitly-numbered disconnect pin.
         """
+        _validate_identity(conductor_id, "conductor_id")
+        if conductor_id is not None and (isinstance(a, Port) or isinstance(b, Port)):
+            raise ValueError("conductor_id requires two wire endpoints")
         if isinstance(a, CanBus) and isinstance(b, CanBus):
             slots = list(pins) if pins is not None else [None, None]
             if len(slots) != 2:
                 raise ValueError(f"CAN-bus Disconnect.between needs 2 pins (H, L); got {len(slots)}")
             h_slot, l_slot = slots
-            h_pin = (
-                self._pins.get(h_slot)
-                if h_slot in self._pins
-                else self._allocate_pin(number=h_slot, signal_name="CAN H")
-            )
-            l_pin = (
-                self._pins.get(l_slot)
-                if l_slot in self._pins
-                else self._allocate_pin(number=l_slot, signal_name="CAN L")
-            )
+            h_pin, l_pin = self._allocate_pins([(h_slot, "CAN H", False), (l_slot, "CAN L", False)], reuse=True)
             self._pending_can.append((h_pin, l_pin, a, b))
             return [h_pin, l_pin]
 
@@ -239,30 +273,32 @@ class Disconnect:
                 f"discovered between {a!r} and {b!r}"
             )
 
-        result: list[DisconnectPin] = []
-        for i, (pa, pb, name_hint) in enumerate(pairs):
-            slot = pins[i] if pins is not None else None
-            if slot is not None and slot in self._pins:
-                pin = self._pins[slot]
-                if not pin.signal_name and name_hint:
-                    pin.signal_name = name_hint
-            else:
-                pin = self._allocate_pin(number=slot, signal_name=name_hint)
-            pin.between(pa, pb)
-            result.append(pin)
-            if isinstance(a, RS232) and pa is a._gnd and pins is None:
-                self._optional_grounds.add(id(pin))
-
-        # Auto-allocate a single shield-drain pin for the port pair. Each port
-        # carries its own ShieldGroup object, but they represent one physical
-        # foil between the two connectors, so emit one drain pin total.
-        for port in (a, b):
-            sg = _port_shield_group(port)
-            if sg is None or sg.cable_only or not result:
-                continue
-            drain = self._allocate_shield_drain_pin(sg, None)
+        requests = [
+            (
+                pins[i] if pins is not None else None,
+                name_hint,
+                isinstance(a, RS232) and pa is a._gnd and pins is None,
+            )
+            for i, (pa, _, name_hint) in enumerate(pairs)
+        ]
+        # The two port shield groups represent one foil. Allocate its drain
+        # alongside the signal pins so a capacity error leaves all slots free.
+        shield = next(
+            (sg for port in (a, b) if (sg := _port_shield_group(port)) is not None and not sg.cable_only),
+            None,
+        )
+        if shield is not None and pairs:
+            requests.append((None, shield.label or "Shield", False))
+        result = self._allocate_pins(requests, reuse=True)
+        if shield is not None and pairs:
+            drain = result.pop()
+            drain._shield_group = shield
             self._port_drains.append((drain, result))
-            break
+
+        for pin, (pa, pb, name_hint) in zip(result, pairs, strict=True):
+            if not pin.signal_name and name_hint:
+                pin.signal_name = name_hint
+            pin.between(pa, pb, conductor_id=conductor_id)
 
         return result
 
@@ -303,29 +339,42 @@ class Disconnect:
 # ── private helpers ────────────────────────────────────────────────────────
 
 
-def _find_segment_between(a: object, b: object) -> WireSegment | None:
-    """Locate the unique WireSegment with endpoints {a, b}, if any."""
+def _segments_between(a: object, b: object) -> Iterator[WireSegment]:
     candidates = getattr(a, "_connections", None) or getattr(b, "_connections", None) or []
     for seg in candidates:
         if (seg.end_a is a and seg.end_b is b) or (seg.end_a is b and seg.end_b is a):
-            return seg
-    return None
+            yield seg
 
 
-def _bind_disconnect_pin(pin: DisconnectPin, a: object, b: object) -> WireSegment:
+def _find_segment_between(
+    a: object, b: object, conductor_id: str | None = None, active_ids: set[int] | None = None
+) -> WireSegment | None:
+    matches = [
+        seg
+        for seg in _segments_between(a, b)
+        if (active_ids is None or id(seg) in active_ids) and (conductor_id is None or seg.conductor_id == conductor_id)
+    ]
+    if len(matches) > 1:
+        detail = "specify conductor_id" if conductor_id is None else f"conductor_id {conductor_id!r} is not unique"
+        raise ValueError(f"Multiple wire segments between {_endpoint_repr(a)} and {_endpoint_repr(b)}; {detail}")
+    return matches[0] if matches else None
+
+
+def _bind_disconnect_pin(pin: DisconnectPin, a: object, b: object, conductor_id: str | None = None) -> WireSegment:
     """Find the segment with endpoints {a, b} and bind it to ``pin``."""
-    seg = _find_segment_between(a, b)
+    seg = _find_segment_between(a, b, conductor_id)
     if seg is None:
-        _raise_missing_segment(pin, a, b)
+        _raise_missing_segment(pin, a, b, conductor_id)
     _validate_binding(pin, seg)
     _attach_disconnect_pin_to_segment(pin, seg)
     return seg
 
 
-def _raise_missing_segment(pin: DisconnectPin, a: object, b: object) -> NoReturn:
+def _raise_missing_segment(pin: DisconnectPin, a: object, b: object, conductor_id: str | None = None) -> NoReturn:
+    detail = f" with conductor_id {conductor_id!r}" if conductor_id is not None else ""
     raise ValueError(
         f"Disconnect pin {_describe_disconnect_pin(pin)}: no wire segment found between "
-        f"{_endpoint_repr(a)} and {_endpoint_repr(b)} in the effective harness wiring"
+        f"{_endpoint_repr(a)} and {_endpoint_repr(b)}{detail} in the effective harness wiring"
     )
 
 
@@ -361,9 +410,9 @@ def _port_pin_pairs(a, b, *, pins: list[int | str] | None) -> list[tuple[Pin, Pi
         if a._rx is not None and b._tx is not None:
             ordered.append((a._rx, b._tx, f"{a._name} RX↔TX"))
         if a._gnd is not None and b._gnd is not None:
-            ground = _find_segment_between(a._gnd, b._gnd)
-            already_wired = any(_find_segment_between(pa, pb) is not None for pa, pb, _ in ordered)
-            if ground is not None or (not already_wired and (pins is None or len(pins) != len(ordered))):
+            has_ground = next(_segments_between(a._gnd, b._gnd), None) is not None
+            already_wired = any(next(_segments_between(pa, pb), None) is not None for pa, pb, _ in ordered)
+            if has_ground or (not already_wired and (pins is None or len(pins) != len(ordered))):
                 ordered.append((a._gnd, b._gnd, f"{a._name} GND"))
         return ordered
 

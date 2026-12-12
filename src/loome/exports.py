@@ -151,6 +151,7 @@ def render_netlist(harness: Harness) -> str:
             "components",
             component,
             label=component.label,
+            stable_id=component.stable_id,
             type=type(component).__name__,
             system=component._system,
         )
@@ -176,6 +177,7 @@ def render_netlist(harness: Harness) -> str:
             {
                 "key": f"segments/{idx}",
                 "wire_id": segment.wire_id or None,
+                "conductor_id": segment.conductor_id,
                 "from": endpoint_key(segment.end_a),
                 "to": endpoint_key(segment.end_b),
                 "gauge": segment.gauge,

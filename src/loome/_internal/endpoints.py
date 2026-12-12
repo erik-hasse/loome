@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import json
+from collections.abc import Mapping
 from typing import Protocol, runtime_checkable
 
 from ..model import (
@@ -62,7 +64,7 @@ def endpoint_path(endpoint: object) -> str:
     """Stable endpoint identity used in wire-ID sidecar fingerprints."""
 
     if isinstance(endpoint, Pin):
-        owner = pin_owner_label(endpoint)
+        owner = getattr(endpoint._component, "stable_id", None) or pin_owner_label(endpoint)
         conn = pin_connector_name(endpoint)
         if conn:
             return f"{owner}[{conn}.{endpoint.number}]"
@@ -84,8 +86,15 @@ def endpoint_path(endpoint: object) -> str:
     return repr(endpoint)
 
 
-def segment_fingerprint(seg: WireSegment) -> str:
-    return " <-> ".join(sorted([endpoint_path(seg.end_a), endpoint_path(seg.end_b)]))
+def segment_fingerprint(seg: WireSegment, instance_pins: Mapping[int, Pin] | None = None) -> str:
+    def path(endpoint: WireEndpoint) -> str:
+        pin = instance_pins.get(id(endpoint)) if instance_pins is not None else None
+        return endpoint_path(pin if pin is not None else endpoint)
+
+    ends = sorted((path(seg.end_a), path(seg.end_b)))
+    if seg.conductor_id is not None:
+        return "conductor:" + json.dumps([*ends, seg.conductor_id], ensure_ascii=False)
+    return " <-> ".join(ends)
 
 
 def active_connections(endpoint: HasConnections, active_ids: set[int] | None = None) -> list[WireSegment]:

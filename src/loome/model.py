@@ -60,6 +60,7 @@ class Terminal:
         shielded: bool = False,
         notes: str = "",
         system: str | None = None,
+        conductor_id: str | None = None,
         **kwargs,
     ) -> "WireSegment":
         return _connect_endpoints(
@@ -71,6 +72,7 @@ class Terminal:
             shielded=shielded,
             notes=notes,
             system=system,
+            conductor_id=conductor_id,
             **kwargs,
         )
 
@@ -256,6 +258,7 @@ class SpliceNode:
         color: WireColor = "",
         *,
         system: str | None = None,
+        conductor_id: str | None = None,
         **kwargs,
     ) -> WireSegment:
         return _connect_endpoints(
@@ -265,6 +268,7 @@ class SpliceNode:
             gauge=gauge,
             color=color,
             system=system,
+            conductor_id=conductor_id,
             **kwargs,
         )
 
@@ -447,6 +451,11 @@ class Shield:
         return self._sg
 
 
+def _validate_identity(value: str | None, parameter: str) -> None:
+    if value is not None and (not isinstance(value, str) or not value.strip()):
+        raise ValueError(f"{parameter} must be a non-blank string")
+
+
 # ── wires ──────────────────────────────────────────────────────────────────
 
 
@@ -466,6 +475,10 @@ class WireSegment:
     end_b_shield_group: "ShieldGroup | None" = field(default=None, repr=False)
     port_order: int | None = field(default=None, repr=False)
     disconnect_pin: "DisconnectPin | None" = field(default=None, repr=False)
+    conductor_id: str | None = field(default=None, kw_only=True)
+
+    def __post_init__(self) -> None:
+        _validate_identity(self.conductor_id, "conductor_id")
 
     @property
     def label(self) -> str:
@@ -549,6 +562,7 @@ class Pin:
         shielded: bool = False,
         notes: str = "",
         system: str | None = None,
+        conductor_id: str | None = None,
     ) -> WireSegment:
         return _connect_endpoints(
             self,
@@ -559,6 +573,7 @@ class Pin:
             shielded=shielded,
             notes=notes,
             system=system,
+            conductor_id=conductor_id,
         )
 
     def __rshift__(self, other: "WireEndpoint") -> "WireBuilder":
@@ -584,6 +599,11 @@ class WireBuilder:
 
     def wire_id(self, value: str) -> "WireBuilder":
         self._seg.wire_id = value
+        return self
+
+    def conductor_id(self, value: str) -> "WireBuilder":
+        _validate_identity(value, "conductor_id")
+        self._seg.conductor_id = value
         return self
 
     def notes(self, value: str) -> "WireBuilder":
@@ -666,7 +686,16 @@ class Component:
                 if not val.signal_name:
                     val.signal_name = default_signal_name(attr_name)
 
-    def __init__(self, label: str | None = None, *, render: bool | None = None, system: str | None = None):
+    def __init__(
+        self,
+        label: str | None = None,
+        *,
+        render: bool | None = None,
+        system: str | None = None,
+        stable_id: str | None = None,
+    ):
+        _validate_identity(stable_id, "stable_id")
+        self.stable_id = stable_id
         self.label = label or type(self).__name__
         if render is not None:
             self.render = render
