@@ -432,9 +432,90 @@ def test_directory_collision_preflight(tmp_path):
     spec = _write_bundle_spec(tmp_path)
     spec.write_text(spec.read_text().replace('"Source"', '"Radio 1"').replace('"Load"', '"Radio-1"'))
     output = tmp_path / "schematics"
-    result = _run_cli("render", str(spec), "-o", str(output))
+    result = _run_cli("render", str(spec), "-o", str(output), "--write-wire-ids")
     assert "filename collision" in result.stderr
     assert not list(output.glob("*.svg"))
+    assert not spec.with_suffix(".wires.yaml").exists()
+
+
+def test_failed_render_does_not_write_registry(tmp_path):
+    spec = _write_bundle_spec(tmp_path)
+    output = tmp_path / "missing-parent" / "schematic.svg"
+    result = _run_cli("render", str(spec), "-o", str(output), "--write-wire-ids")
+
+    assert result.returncode == 1
+    assert result.stderr.startswith("Error:")
+    assert "Traceback" not in result.stderr
+    assert not spec.with_suffix(".wires.yaml").exists()
+
+
+def test_render_matches_persisted_wire_ids(tmp_path):
+    spec = _write_bundle_spec(tmp_path)
+    first, second = tmp_path / "first.svg", tmp_path / "second.svg"
+
+    written = _run_cli("render", str(spec), "-o", str(first), "--write-wire-ids")
+    checked = _run_cli("render", str(spec), "-o", str(second), "--check-wire-ids")
+
+    assert written.returncode == checked.returncode == 0, (written.stderr, checked.stderr)
+    assert first.read_bytes() == second.read_bytes()
+
+
+@pytest.mark.parametrize("alias_kind", ["direct", "symlink", "hardlink"])
+def test_report_rejects_output_alias_of_spec(tmp_path, alias_kind):
+    spec = _write_bundle_spec(tmp_path)
+    before = spec.read_bytes()
+    output = spec
+    if alias_kind == "symlink":
+        output = tmp_path / "alias.json"
+        output.symlink_to(spec)
+    elif alias_kind == "hardlink":
+        output = tmp_path / "alias.json"
+        output.hardlink_to(spec)
+
+    result = _run_cli("bom", str(spec), "-o", str(output), "--write-wire-ids")
+
+    assert result.returncode == 1
+    assert "overwrite a spec or wire ID sidecar" in result.stderr
+    assert spec.read_bytes() == before
+    assert not spec.with_suffix(".wires.yaml").exists()
+
+
+def test_report_rejects_dangling_alias_of_registry(tmp_path):
+    spec = _write_bundle_spec(tmp_path)
+    sidecar = spec.with_suffix(".wires.yaml")
+    output = tmp_path / "alias.json"
+    output.symlink_to(sidecar)
+
+    result = _run_cli("bom", str(spec), "-o", str(output))
+
+    assert result.returncode == 1
+    assert "overwrite a spec or wire ID sidecar" in result.stderr
+    assert not sidecar.exists()
+
+
+def test_diff_protects_the_second_input_spec(tmp_path):
+    before = _write_bundle_spec(tmp_path)
+    after = tmp_path / "revision.py"
+    original = before.read_bytes()
+    after.write_bytes(original)
+
+    result = _run_cli("diff", str(before), str(after), "-o", str(after))
+
+    assert result.returncode == 1
+    assert "overwrite a spec or wire ID sidecar" in result.stderr
+    assert after.read_bytes() == original
+
+
+def test_builder_rejects_svg_and_index_collision(tmp_path):
+    spec = _write_bundle_spec(tmp_path)
+    output = tmp_path / "index.html"
+
+    result = _run_cli("render", str(spec), "-o", str(output), "--builder", "--write-wire-ids")
+
+    assert result.returncode == 1
+    assert "filename collision" in result.stderr
+    assert not output.exists()
+    assert not spec.with_suffix(".wires.yaml").exists()
 
 
 @pytest.mark.parametrize(("variant", "count"), [("axis", 14), ("g3x", 17)])
@@ -457,9 +538,58 @@ def test_invalid_spec_cannot_update_registry(tmp_path):
     )
     result = _run_cli("validate", str(spec), "--write-wire-ids", "--format", "json")
     assert result.returncode == 1
-    assert json.loads(result.stdout)[0]["code"] == "unsupported-wire-color"
+    issue = json.loads(result.stdout)[0]
+    assert issue["code"] == "unsupported-wire-color"
+    assert issue["source"] == {"path": str(spec), "line": 3}
+    text_result = _run_cli("validate", str(spec))
+    assert f"[unsupported-wire-color] {spec}:3:" in text_result.stderr
     assert not spec.with_suffix(".wires.yaml").exists()
     spec.write_text("harness = None")
     result = _run_cli("validate", str(spec), "--format", "json")
     assert result.returncode == 1
     assert json.loads(result.stdout)[0]["code"] == "spec-load"
+
+
+def test_duplicate_wire_fingerprint_reports_connection_in_import(tmp_path):
+    spec = tmp_path / "aircraft.py"
+    wiring = tmp_path / "wiring.py"
+    spec.write_text("from loome import Harness\nfrom wiring import a, b\nharness = Harness('Aircraft')\n")
+    wiring.write_text("from loome import BusBar\na, b = BusBar('A'), BusBar('B')\na >> b\na >> b\n")
+
+    result = _run_cli("validate", str(spec), "--format", "json")
+
+    assert result.returncode == 1
+    issue = json.loads(result.stdout)[0]
+    assert issue["code"] == "wire-identity"
+    assert "Duplicate wire fingerprint" in issue["message"]
+    assert issue["source"] == {"path": str(wiring), "line": 4}
+
+
+@pytest.mark.parametrize("content", ["from loome import Harness\nraise RuntimeError('broken')\n", "\nharness = (\n"])
+def test_spec_load_errors_report_source_line(tmp_path, content):
+    spec = tmp_path / "aircraft.py"
+    spec.write_text(content)
+
+    result = _run_cli("validate", str(spec), "--format", "json")
+    text_result = _run_cli("validate", str(spec))
+
+    assert result.returncode == 1
+    issue = json.loads(result.stdout)[0]
+    assert issue["code"] == "spec-load"
+    assert issue["source"] == {"path": str(spec), "line": 2}
+    assert f"[spec-load] {spec}:2:" in text_result.stderr
+
+
+def test_missing_disconnect_segment_points_to_declaration(tmp_path):
+    spec = tmp_path / "missing.py"
+    spec.write_text(
+        "from loome import Harness, BusBar, Disconnect\n"
+        'a, b, mate = BusBar("A"), BusBar("B"), Disconnect("D")\n'
+        "mate.between(a, b)\n"
+        'harness = Harness("Missing connection")\n'
+    )
+    result = _run_cli("validate", str(spec), "--format", "json")
+    assert result.returncode == 1
+    [issue] = json.loads(result.stdout)
+    assert issue["code"] == "wiring-resolution"
+    assert issue["source"] == {"path": str(spec.resolve()), "line": 3}

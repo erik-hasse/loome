@@ -1,5 +1,6 @@
 const progressVersion = 1;
-const storageKey = 'loome:builder:progress:' + BUILDER_KEY;
+const storagePrefix = 'loome:builder:progress:';
+const storageKey = storagePrefix + BUILDER_KEY;
 const runKeys = new Set(BUILDER_ENTRIES.map(entry => entry.run_key));
 const firstComponent = document.querySelector('#loome-builder-component option')?.value ||
   document.querySelector('.component-view')?.dataset.component || '';
@@ -15,17 +16,22 @@ function readProgress(value){
   if(progress?.version !== progressVersion || !Array.isArray(progress.done)){
     throw new Error('Select a Loome progress JSON file.');
   }
-  if(progress.plan !== BUILDER_KEY || progress.done.some(key => !runKeys.has(key))){
-    throw new Error('This progress file belongs to a different wiring plan.');
+  if(progress.plan === BUILDER_KEY && progress.done.every(key => runKeys.has(key))){
+    return new Set(progress.done);
   }
-  return new Set(progress.done);
+  if(BUILDER_LEGACY_PROGRESS && progress.plan === BUILDER_LEGACY_PROGRESS.plan &&
+    progress.done.every(key => typeof key === 'string' && Object.hasOwn(BUILDER_LEGACY_PROGRESS.keys, key))){
+    return new Set(progress.done.map(key => BUILDER_LEGACY_PROGRESS.keys[key]));
+  }
+  throw new Error('This progress file belongs to a different wiring plan.');
 }
 function progressJSON(done){
   return JSON.stringify({version: progressVersion, plan: BUILDER_KEY, done: [...done].sort()}, null, 2) + '\n';
 }
 function loadState(){
   try{
-    const saved = localStorage.getItem(storageKey);
+    const saved = localStorage.getItem(storageKey) ?? (BUILDER_LEGACY_PROGRESS
+      ? localStorage.getItem(storagePrefix + BUILDER_LEGACY_PROGRESS.plan) : null);
     return saved === null ? new Set() : readProgress(saved);
   }catch(_error){
     return new Set();
