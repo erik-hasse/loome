@@ -33,6 +33,7 @@ from loome.revisions import render_diff
 from loome.routing import render_routes
 from loome.spec import load_spec
 from loome.terminations import render_terminations
+from loome.trunks import build_trunks, render_trunks
 from loome.validation import Diagnostic, validate
 from loome.wire_ids import WireIdCheckError, assign_wire_ids, harness_builder_key
 
@@ -135,6 +136,8 @@ def _report(args: Namespace, harness: Harness) -> str:
             args.format
         ]
         return renderer(build_fuse_schedule(harness), harness)
+    if args.cmd == "trunks":
+        return render_trunks(harness, args.format, details=args.details)
     if args.cmd == "routes":
         return render_routes(harness, args.format, unresolved=args.unresolved, run_id=args.run, details=args.details)
     if args.cmd == "netlist":
@@ -195,8 +198,9 @@ def _bundle(args: Namespace, harness: Harness, path: Path) -> CommandResult:
     _check_output_paths(targets, [path])
     warnings = harness.validate_bundles()
     messages = []
+    trunks = build_trunks(harness) if args.sections else None
     for bundle, target in zip(bundles, targets, strict=True):
-        render_bundle(layout_bundle(bundle, harness), harness, target)
+        render_bundle(layout_bundle(bundle, harness, trunks=trunks), harness, target)
         messages.append(f"Rendered bundle {bundle.name!r} → {target}\n")
     return CommandResult(stdout="".join(messages), stderr="".join(f"warning: {warning}\n" for warning in warnings))
 

@@ -1,6 +1,6 @@
 """A fictional branched harness. Try 'loome routes examples/partial_routing.py'."""
 
-from loome import Bundle, Component, Disconnect, Harness, LengthPolicy, Pin, Shield
+from loome import Bundle, BundleSizing, Component, Disconnect, Harness, LengthPolicy, Pin, Shield
 
 
 class Controller(Component):
@@ -35,7 +35,7 @@ panel.sense.connect(indicator.sense, wire_id="SENSE")
 
 main = Bundle("Main")
 head = main.breakout("panel")
-fork = main.breakout("fork", after=head, length=18)
+fork = main.breakout("fork", after=head, length=18, passthrough="Panel opening")
 side = main.breakout("side", after=fork, length=None)
 head.attach(panel, leg_length=4)
 fork.attach(joint, leg_length=2)
@@ -46,4 +46,10 @@ tip = branch.breakout("tip")
 tip.attach(joint, leg_length=1)
 tip.attach(remote, leg_length=None)
 
-harness = Harness("Routing demo", length_unit="in", length_policy=LengthPolicy(extra_per_end=1))
+# Fictional sizing inputs for the trunk report. DATA is one jacketed cable.
+harness = Harness(
+    "Routing demo",
+    length_unit="in",
+    length_policy=LengthPolicy(extra_per_end=1),
+    bundle_sizing=BundleSizing(diameters_mm={"FEED": 2, "DATA": 4, "SENSE": 1.5}, packing_fraction=0.7),
+)

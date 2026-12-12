@@ -1,4 +1,4 @@
-from .bundles import Breakout, Bundle, Route, resolve_route
+from .bundles import Breakout, Bundle, BundleSizing, Route, resolve_route
 from .buses import CanBusLine
 from .components.switches import DPDT, DPST, SPDT, SPST
 from .disconnects import Disconnect, DisconnectPin
@@ -29,6 +29,7 @@ from .model import (
 )
 from .ports import ARINC429, GPIO, HSDB, RS232, CanBus, DifferentialPair, Port, Thermocouple
 from .spec import SpecLoadError, load_spec
+from .trunks import TrunkReport, TrunkSection, build_trunks
 from .validation import Diagnostic, validate
 from .wire_ids import assign_wire_ids
 
@@ -44,6 +45,10 @@ __all__ = [
     "Breakout",
     "DrainSpec",
     "Bundle",
+    "BundleSizing",
+    "TrunkReport",
+    "TrunkSection",
+    "build_trunks",
     "Route",
     "resolve_route",
     "DPDT",

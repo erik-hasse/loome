@@ -168,4 +168,25 @@ def render_bundle(
             )
             row_y += 16
 
+    table = layout.section_table
+    if table:
+        x = table.columns[0]
+        dwg.append(
+            draw.Text(
+                "Trunk sections", 13, x, table.y + 12, font_family="sans-serif", font_weight="bold", fill="#0f172a"
+            )
+        )
+        for i, cells in enumerate(table.rows):
+            y = table.y + 22 + 24 * i
+            background = "#164e63" if not i else ("#ecfeff" if i % 2 else "#f1f5f9")
+            dwg.append(draw.Rectangle(x, y, table.columns[-1] - x, 24, fill=background))
+            for column, cell in zip(table.columns[:-1], cells, strict=True):
+                dwg.append(
+                    draw.Text(
+                        cell, 11, column + 8, y + 16, font_family="monospace", fill="white" if not i else "#0f172a"
+                    )
+                )
+        dwg.append(
+            draw.Text(table.note, 10, x, table.y + 40 + 24 * len(table.rows), font_family="sans-serif", fill="#475569")
+        )
     dwg.save_svg(str(output_path))

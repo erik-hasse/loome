@@ -12,9 +12,11 @@ from dataclasses import dataclass, field
 
 from .._internal.attachments import AttachmentEndpoint, describe_attachment_target
 from .._internal.endpoints import ActiveIds, ActiveWiring
-from ..bundles import Attachment, Breakout, Bundle
+from ..bundles import Attachment, Breakout, Bundle, resolve_route
+from ..disconnects import Disconnect
 from ..harness import Harness
 from ..model import CircuitBreaker, Component, Connector, Fuse, Pin, SpliceNode, Terminal, WireEndpoint
+from ..trunks import TrunkReport
 from .geometry import Rect
 
 MARGIN = 24
@@ -58,6 +60,14 @@ class BreakoutNode:
 
 
 @dataclass
+class SectionTable:
+    y: float
+    columns: list[float]
+    rows: list[tuple[str, ...]]
+    note: str
+
+
+@dataclass
 class BundleLayout:
     bundle: Bundle
     canvas_width: float
@@ -66,6 +76,7 @@ class BundleLayout:
     nodes: dict[int, BreakoutNode]
     attachment_boxes: list[AttachmentBox] = field(default_factory=list)
     edges: list[tuple[BreakoutNode, BreakoutNode, str]] = field(default_factory=list)
+    section_table: SectionTable | None = None
 
 
 def _children_of(bundle: Bundle, node: Breakout) -> list[Breakout]:
@@ -107,9 +118,7 @@ def _pin_schedule_rows(
 ) -> list[PinScheduleRow]:
     """List only wires that actually traverse this attachment out into the bundle.
 
-    Filters out wires whose length cannot be resolved (one end unattached, or on
-    a different bundle) and self-loops where the other endpoint lands on the
-    same attachment (straps / jumpers within a single connector).
+    Keep routed but unmeasured paths. Omit missing paths and same-breakout legs.
     """
     target = attachment.target
     graph = active_ids.graph if isinstance(active_ids, ActiveWiring) else harness.resolve()
@@ -125,12 +134,34 @@ def _pin_schedule_rows(
     assignment = harness._wire_id_assignment
     plan = assignment.plan if assignment is not None else None
     rows: list[PinScheduleRow] = []
+    if plan is not None:
+        unmarked = {c.cable_id for c in plan.cables if not c.marked}
+
+        def add_run(label: str, pin: Pin | None = None) -> None:
+            route = plan.routes[label]
+            if route.from_bundle == attachment.breakout.bundle.name and len(route.breakouts) > 1:
+                rows.append(PinScheduleRow(pin, "unlabeled" if label in unmarked else label, route.length))
+
+        if isinstance(target, Disconnect):
+            for label, cavities in plan.cavities.items():
+                if any(c.disconnect == target.id for c in cavities):
+                    add_run(label)
+            return rows
     seen_segs: set[int] = set()
     for endpoint in endpoints:
+        if plan is not None and id(endpoint) in plan.can_ends:
+            for end in plan.can_ends[id(endpoint)]:
+                add_run(end.label, endpoint)
+            continue
         for seg in graph.connections_for(endpoint):
             if id(seg) in seen_segs or (active_ids is not None and id(seg) not in active_ids):
                 continue
             seen_segs.add(id(seg))
+            if plan is not None:
+                label = plan.run_id_at(seg, endpoint)
+                if label:
+                    add_run(label, endpoint if isinstance(endpoint, Pin) else None)
+                continue
             at_a = seg.end_a is endpoint or any(pin is endpoint for pin in graph.instances_for(seg.end_a))
             remote = seg.end_b if at_a else seg.end_a
             if seg.disconnect_pin is not None:
@@ -139,9 +170,11 @@ def _pin_schedule_rows(
                 remote = seg.disconnect_pin._disconnect
             else:
                 length = harness.resolved_length(seg)
-            if length is None or _is_local_wire(harness, attachment, remote):
+            if length is None and (remote is None or not resolve_route(harness, endpoint, remote).breakouts):
                 continue
-            label = plan.run_id_at(seg, endpoint) if plan else seg.wire_id
+            if _is_local_wire(harness, attachment, remote):
+                continue
+            label = seg.wire_id
             if seg.shield_group is not None and not seg.shield_group.marked:
                 label = "unlabeled"
             pin = endpoint if isinstance(endpoint, Pin) else None
@@ -213,7 +246,37 @@ def _subtree_width(bundle: Bundle, bk: Breakout, harness: Harness, trunk_ids: se
     return max(total, ATTACHMENT_BOX_W + COL_PAD)
 
 
-def layout_bundle(bundle: Bundle, harness: Harness) -> BundleLayout:
+def _section_table(bundle: Bundle, harness: Harness, report: TrunkReport, y: float) -> SectionTable | None:
+    rows = [("Section", "Length", "Via", "Wires", "Cables", "Est. Ø")]
+    for section in report.sections:
+        if section.bundle != bundle.name:
+            continue
+        diameter = section.estimated_diameter_mm
+        size = f"{diameter:.2f} mm" if diameter is not None else ("missing OD" if section.missing_diameters else "—")
+        rows.append(
+            (
+                f"{section.start} → {section.end}",
+                harness.format_length(section.length) if section.length is not None else "unmeasured",
+                section.passthrough or "—",
+                str(len(section.wires)),
+                str(len(section.cables)),
+                size,
+            )
+        )
+    if len(rows) == 1:
+        return None
+    columns = [MARGIN]
+    for cells in zip(*rows, strict=True):
+        columns.append(columns[-1] + max(64, 8 * max(map(len, cells)) + 24))
+    note = "Not to scale"
+    if report.packing_fraction is not None:
+        note += f"   ·   Area packing {report.packing_fraction:.1%}"
+    if report.unrouted:
+        note += f"   ·   Incomplete counts ({len(report.unrouted)} unrouted in harness)"
+    return SectionTable(y, columns, rows, note)
+
+
+def layout_bundle(bundle: Bundle, harness: Harness, *, trunks: TrunkReport | None = None) -> BundleLayout:
     if bundle.root is None:
         return BundleLayout(
             bundle=bundle,
@@ -407,8 +470,13 @@ def layout_bundle(bundle: Bundle, harness: Harness) -> BundleLayout:
     canvas_w = (max_x - min_x) + MARGIN * 2
     canvas_h = (max_y - min_y) + MARGIN * 2
 
+    table = _section_table(bundle, harness, trunks, canvas_h) if trunks is not None else None
+    if table:
+        canvas_w = max(canvas_w, table.columns[-1] + MARGIN, len(table.note) * 7 + 2 * MARGIN)
+        canvas_h += 48 + len(table.rows) * 24 + MARGIN
     return BundleLayout(
         bundle=bundle,
+        section_table=table,
         canvas_width=canvas_w,
         canvas_height=canvas_h,
         trunk_y=trunk_y,

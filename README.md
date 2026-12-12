@@ -197,8 +197,55 @@ Each adjacent CAN pair crossing a disconnect has its own shield drain.
 |------|---------|-------------|
 | `-o / --output` | `bundle.svg` | Output SVG path (stem is reused per bundle) |
 | `--name` | all | Render only the named bundle |
+| `--sections` | off | Append a dimensioned schedule of trunk sections to each SVG |
 | `--write-wire-ids` | off | Update `<spec>.wires.yaml` with generated wire IDs |
 | `--check-wire-ids` | off | Fail if generated wire IDs would update `<spec>.wires.yaml` |
+
+### What crosses each trunk section?
+
+```bash
+loome trunks examples/partial_routing.py --details
+loome trunks examples/partial_routing.py --format csv -o sections.csv
+loome bundle examples/partial_routing.py --name Main --sections -o main.svg
+```
+
+![Demo bundle with two wires and one cable through the panel opening](docs/trunk-demo.svg)
+
+The demo has two individual wires and one cable between `panel` and `fork`. Only the
+`SENSE` wire continues to `side`. Its path is known even though the distance is unmeasured.
+Add `passthrough="Panel opening"` to a child breakout to name the opening between it and its
+parent. It describes that section only. Split the path at a new breakout for another opening.
+
+`trunks` counts each physical run once per section in either direction. It counts an entire
+cable once, including a CAN hop or a shielded pair with a drain. Runs between attachments
+at the same breakout cross no section. Counts exclude runs without a path. Use `routes --unresolved`
+to investigate gaps. Bundle names must be unique and breakout names unique within each bundle.
+
+Use `--details` for tracking IDs. Use the cut list's printable labels for marking.
+CSV has one row per section. JSON also lists unrouted IDs and runs at a single breakout.
+In Python, `build_trunks(harness)` returns a `TrunkReport` with one `TrunkSection` per edge.
+
+#### Optional diameter estimates
+
+Supply the actual outside diameters of insulated wires and jacketed cables in millimeters.
+The [fictional demo](examples/partial_routing.py) uses these illustrative values.
+
+```python
+from loome import BundleSizing, Harness
+
+harness = Harness("Example", bundle_sizing=BundleSizing(
+    diameters_mm={"FEED": 2, "DATA": 4, "SENSE": 1.5},
+    packing_fraction=0.7,
+))
+```
+
+An exact run ID such as `FEEDA` takes precedence over its base ID `FEED`. If any diameter
+is missing, Loome lists the missing IDs and leaves the estimate blank. A single run uses
+its supplied diameter. For several runs, the area estimate is
+`sqrt(sum(diameter_mm ** 2) / packing_fraction)`. The fraction is the assumed share of
+the bundle cross section occupied by the wires and cables, greater than zero and at most one.
+This estimate excludes wrapping, connector clearance and the arrangement of individual
+conductors. It cannot establish whether a bundle fits through an opening.
 
 ### `loome bom <spec>`
 

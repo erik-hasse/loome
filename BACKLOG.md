@@ -6,8 +6,8 @@ Phase 3 focuses on reusable software features. Use [the routing demo](examples/p
 for UX and tests. Van’s RV-14 sheet 55-02 illustrates shared trunks, separate left and right
 paths, intermediate branches and remote disconnects. Use it as design inspiration only.
 Keep aircraft-specific routing and measurements outside this implementation track.
-Next, report trunk occupancy by section. Keep the installed
-N14EV constraints in [AGENTS.md](AGENTS.md) in force across every milestone.
+Next, model connector halves and cavity orientation before drawing connector faces.
+Keep the installed N14EV constraints in [AGENTS.md](AGENTS.md) in force across every milestone.
 Update this list with completed work, remaining scope and regression tests.
 
 ## Phase status
@@ -46,8 +46,13 @@ The phase sequence sets priorities. The effort groupings below are reference not
   with `routes --run` and `routes --details`. Keep CSV and JSON exports stable.
 - [ ] Follow up with an interactive HTML routing view. Select a missing measurement to
   highlight affected paths and inspect the routed and cut lengths for a single run.
-- [ ] Show trunk occupancy, bundle diameter estimates with explicit inputs, passthroughs
-  and dimensioned drawings. Count each cable once per traversed section.
+- [x] Report trunk occupancy by section, including unmeasured paths, split sides and CAN.
+  `loome trunks` supports text, CSV and JSON. Count each physical cable once per section.
+- [x] Support named passthroughs on sections and optional area-based diameter estimates
+  with explicit outside diameters and packing fraction. No automatic fit determination.
+- [x] Add `bundle --sections` for a dimensioned schedule alongside the schematic.
+  See [the demo](docs/trunk-demo.svg), `test_trunks.py` and `test_cli.py` for coverage.
+- [ ] Consider a true-scale, tiled layout for bench assembly as a separate drawing mode.
 - [ ] Add mating halves and oriented connector-face views with unused cavities and contact data.
 
 ## Completed review work

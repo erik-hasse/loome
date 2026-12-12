@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     width="668.0" height="420" viewBox="0 0 668.0 420">
+<defs>
+</defs>
+<rect x="0" y="0" width="668.0" height="420" fill="white" />
+<text x="12" y="18" font-size="14" font-family="sans-serif" font-weight="bold" fill="#0f172a">Main</text>
+<path d="M114.0,122 L334.0,122" stroke="#0f172a" stroke-width="3" />
+<text x="228.0" y="118.0" font-size="10" font-family="sans-serif" fill="#475569">18 in</text>
+<path d="M334.0,122 L554.0,122" stroke="#0f172a" stroke-width="3" />
+<text x="448.0" y="118.0" font-size="10" font-family="sans-serif" fill="#475569">—</text>
+<circle cx="114.0" cy="122" r="5" fill="#0f172a" stroke="#0f172a" />
+<text x="122.0" y="114" font-size="10" font-family="sans-serif" fill="#0f172a">panel</text>
+<circle cx="334.0" cy="122" r="5" fill="#0f172a" stroke="#0f172a" />
+<text x="342.0" y="114" font-size="10" font-family="sans-serif" fill="#0f172a">fork</text>
+<circle cx="554.0" cy="122" r="5" fill="#0f172a" stroke="#0f172a" />
+<text x="562.0" y="114" font-size="10" font-family="sans-serif" fill="#0f172a">side</text>
+<path d="M114.0,122 L114.0,162" stroke="#475569" stroke-width="1.5" />
+<rect x="24.0" y="162" width="180" height="90" rx="4" fill="#f8fafc" stroke="#334155" stroke-width="1.2" />
+<text x="30.0" y="176" font-size="10" font-family="sans-serif" font-weight="bold" fill="#0f172a">Controller  (leg 4 in)</text>
+<path d="M24.0,182 L204.0,182" stroke="#cbd5e1" stroke-width="1" />
+<text x="30.0" y="194" font-size="9" font-family="monospace" fill="#0f172a">1 Supply</text>
+<text x="114.0" y="194" font-size="9" font-family="monospace" fill="#475569" text-anchor="middle">FEEDA</text>
+<text x="198.0" y="194" font-size="9" font-family="monospace" fill="#0f172a" text-anchor="end">24 in</text>
+<text x="30.0" y="210" font-size="9" font-family="monospace" fill="#0f172a">2 Data High</text>
+<text x="114.0" y="210" font-size="9" font-family="monospace" fill="#475569" text-anchor="middle">DATAA</text>
+<text x="198.0" y="210" font-size="9" font-family="monospace" fill="#0f172a" text-anchor="end">24 in</text>
+<text x="30.0" y="226" font-size="9" font-family="monospace" fill="#0f172a">3 Data Low</text>
+<text x="114.0" y="226" font-size="9" font-family="monospace" fill="#475569" text-anchor="middle">DATAA</text>
+<text x="198.0" y="226" font-size="9" font-family="monospace" fill="#0f172a" text-anchor="end">24 in</text>
+<text x="30.0" y="242" font-size="9" font-family="monospace" fill="#0f172a">4 Sense</text>
+<text x="114.0" y="242" font-size="9" font-family="monospace" fill="#475569" text-anchor="middle">SENSE</text>
+<text x="198.0" y="242" font-size="9" font-family="monospace" fill="#0f172a" text-anchor="end">—</text>
+<path d="M334.0,122 L334.0,82" stroke="#475569" stroke-width="1.5" />
+<rect x="244.0" y="24" width="180" height="58" rx="4" fill="#f8fafc" stroke="#334155" stroke-width="1.2" />
+<text x="250.0" y="38" font-size="10" font-family="sans-serif" font-weight="bold" fill="#0f172a">Joint  (leg 2 in)</text>
+<path d="M244.0,44 L424.0,44" stroke="#cbd5e1" stroke-width="1" />
+<text x="250.0" y="56" font-size="9" font-family="monospace" fill="#0f172a">FEEDA</text>
+<text x="418.0" y="56" font-size="9" font-family="monospace" fill="#0f172a" text-anchor="end">24 in</text>
+<text x="250.0" y="72" font-size="9" font-family="monospace" fill="#0f172a">DATAA</text>
+<text x="418.0" y="72" font-size="9" font-family="monospace" fill="#0f172a" text-anchor="end">24 in</text>
+<path d="M554.0,122 L554.0,162" stroke="#475569" stroke-width="1.5" />
+<rect x="464.0" y="162" width="180" height="42" rx="4" fill="#f8fafc" stroke="#334155" stroke-width="1.2" />
+<text x="470.0" y="176" font-size="10" font-family="sans-serif" font-weight="bold" fill="#0f172a">Indicator  (leg 3 in)</text>
+<path d="M464.0,182 L644.0,182" stroke="#cbd5e1" stroke-width="1" />
+<text x="470.0" y="194" font-size="9" font-family="monospace" fill="#0f172a">1 Sense</text>
+<text x="554.0" y="194" font-size="9" font-family="monospace" fill="#475569" text-anchor="middle">SENSE</text>
+<text x="638.0" y="194" font-size="9" font-family="monospace" fill="#0f172a" text-anchor="end">—</text>
+<text x="24" y="288" font-size="13" font-family="sans-serif" font-weight="bold" fill="#0f172a">Trunk sections</text>
+<rect x="24" y="298" width="568" height="24" fill="#164e63" />
+<text x="32" y="314" font-size="11" font-family="monospace" fill="white">Section</text>
+<text x="152" y="314" font-size="11" font-family="monospace" fill="white">Length</text>
+<text x="256" y="314" font-size="11" font-family="monospace" fill="white">Via</text>
+<text x="384" y="314" font-size="11" font-family="monospace" fill="white">Wires</text>
+<text x="448" y="314" font-size="11" font-family="monospace" fill="white">Cables</text>
+<text x="520" y="314" font-size="11" font-family="monospace" fill="white">Est. Ø</text>
+<rect x="24" y="322" width="568" height="24" fill="#ecfeff" />
+<text x="32" y="338" font-size="11" font-family="monospace" fill="#0f172a">panel → fork</text>
+<text x="152" y="338" font-size="11" font-family="monospace" fill="#0f172a">18 in</text>
+<text x="256" y="338" font-size="11" font-family="monospace" fill="#0f172a">Panel opening</text>
+<text x="384" y="338" font-size="11" font-family="monospace" fill="#0f172a">2</text>
+<text x="448" y="338" font-size="11" font-family="monospace" fill="#0f172a">1</text>
+<text x="520" y="338" font-size="11" font-family="monospace" fill="#0f172a">5.64 mm</text>
+<rect x="24" y="346" width="568" height="24" fill="#f1f5f9" />
+<text x="32" y="362" font-size="11" font-family="monospace" fill="#0f172a">fork → side</text>
+<text x="152" y="362" font-size="11" font-family="monospace" fill="#0f172a">unmeasured</text>
+<text x="256" y="362" font-size="11" font-family="monospace" fill="#0f172a">—</text>
+<text x="384" y="362" font-size="11" font-family="monospace" fill="#0f172a">1</text>
+<text x="448" y="362" font-size="11" font-family="monospace" fill="#0f172a">0</text>
+<text x="520" y="362" font-size="11" font-family="monospace" fill="#0f172a">1.50 mm</text>
+<text x="24" y="388" font-size="10" font-family="sans-serif" fill="#475569">Not to scale   ·   Area packing 70.0%</text>
+</svg>

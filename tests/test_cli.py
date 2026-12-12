@@ -626,3 +626,18 @@ def test_routes_text_groups_tasks_and_traces_selected_runs(repo_root):
     assert details.returncode == 0, details.stderr
     assert details.stdout.count("in route order") == 3
     assert "FEEDA" not in details.stdout
+
+
+def test_cli_trunks_and_dimensioned_bundle(repo_root, tmp_path):
+    spec = tmp_path / "partial.py"
+    spec.write_text((repo_root / "examples/partial_routing.py").read_text())
+    result = _run_cli("trunks", str(spec), "--details")
+    assert result.returncode == 0, result.stderr
+    assert "2 wires · 1 cable" in result.stdout and "FEEDA, SENSE" in result.stdout
+    report = tmp_path / "sections.json"
+    assert _run_cli("trunks", str(spec), "--format", "json", "-o", str(report)).returncode == 0
+    assert json.loads(report.read_text())["sections"][0]["passthrough"] == "Panel opening"
+    out = tmp_path / "drawing.svg"
+    assert _run_cli("bundle", str(spec), "--name", "Main", "--sections", "-o", str(out)).returncode == 0
+    assert "Trunk sections" in out.read_text()
+    assert not spec.with_suffix(".wires.yaml").exists()

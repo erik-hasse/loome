@@ -16,7 +16,7 @@ from ._internal.endpoints import endpoint_description, segment_fingerprint
 from ._internal.nets import NetIndex
 from ._internal.shields import segment_shield_groups
 from ._internal.source import LocatedError
-from .bundles import Attachment, Bundle, resolve_route
+from .bundles import Attachment, Bundle, BundleSizing, resolve_route
 from .buses import CanBusLine
 from .disconnects import Disconnect
 from .lengths import LengthPolicy
@@ -183,6 +183,7 @@ class Harness:
     cb_banks: list[CircuitBreakerBank] = field(default_factory=list)
     disconnects: list[Disconnect] = field(default_factory=list)
 
+    bundle_sizing: BundleSizing | None = field(default=None, kw_only=True)
     length_policy: LengthPolicy = field(default_factory=LengthPolicy, kw_only=True)
 
     _can_topology_acknowledgments: dict[tuple[int, int | None], str] = field(

@@ -34,6 +34,7 @@ def main() -> None:
     bundle_cmd.add_argument("spec", help="Python harness spec file")
     bundle_cmd.add_argument("-o", "--output", default="bundle.svg", help="Output SVG path")
     bundle_cmd.add_argument("--name", default=None, help="Render only the bundle with this name")
+    bundle_cmd.add_argument("--sections", action="store_true", help="Include a dimensioned trunk schedule")
     _add_wire_id_args(bundle_cmd)
 
     bom_cmd = sub.add_parser("bom", help="Emit a bill of materials (wires, connectors, terminals)")
@@ -68,6 +69,13 @@ def main() -> None:
     routes.add_argument("--details", action="store_true", help="Trace every selected path in the text report")
     routes.add_argument("--run", help="Inspect a physical run by tracking ID, including any side suffix")
     _add_wire_id_args(routes)
+
+    trunks = sub.add_parser("trunks", help="Count wires and cables crossing each bundle section")
+    trunks.add_argument("spec")
+    trunks.add_argument("-o", "--output")
+    trunks.add_argument("--format", choices=("text", "csv", "json"), default="text")
+    trunks.add_argument("--details", action="store_true", help="List tracking IDs under each section in text")
+    _add_wire_id_args(trunks)
 
     diff = sub.add_parser("diff", help="Compare two harness revisions as JSON")
     diff.add_argument("before")

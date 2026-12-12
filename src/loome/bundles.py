@@ -11,8 +11,10 @@ wire's total length as `leg_a + distance(bk_a, bk_b) + leg_b`.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from math import isfinite
+from types import MappingProxyType
 from typing import TYPE_CHECKING
 
 from ._internal.attachments import AttachmentEndpoint, AttachmentTarget, describe_attachment_target
@@ -29,6 +31,22 @@ def _check_length(value: float | None) -> None:
         raise ValueError("Bundle dimensions must be finite and nonnegative or None")
 
 
+@dataclass(frozen=True, kw_only=True)
+class BundleSizing:
+    """Outside diameters in mm by tracking ID and an explicit area packing fraction."""
+
+    diameters_mm: Mapping[str, float]
+    packing_fraction: float
+
+    def __post_init__(self):
+        if not 0 < self.packing_fraction <= 1:
+            raise ValueError("packing_fraction must be greater than zero and at most one")
+        for name, diameter in self.diameters_mm.items():
+            if not isfinite(diameter) or diameter <= 0:
+                raise ValueError(f"Outside diameter for {name!r} must be positive and finite")
+        object.__setattr__(self, "diameters_mm", MappingProxyType(dict(self.diameters_mm)))
+
+
 @dataclass
 class Attachment:
     breakout: "Breakout"
@@ -43,6 +61,7 @@ class Breakout:
     parent: "Breakout | None" = None
     length_from_parent: float | None = 0.0
     attachments: list[Attachment] = field(default_factory=list)
+    passthrough: str | None = None
 
     def attach(self, target: AttachmentTarget, leg_length: float | None) -> Attachment:
         _check_length(leg_length)
@@ -81,6 +100,7 @@ class Bundle:
         *,
         after: Breakout | None = None,
         length: float | None = 0.0,
+        passthrough: str | None = None,
     ) -> Breakout:
         if self._frozen:
             raise RuntimeError(f"Bundle {self.name!r} is frozen; cannot add more breakouts")
@@ -90,8 +110,10 @@ class Bundle:
             )
         if after is not None and after.bundle is not self:
             raise ValueError(f"Breakout {after.id!r} belongs to a different bundle")
+        if passthrough is not None and (after is None or not passthrough.strip()):
+            raise ValueError("A named passthrough requires a parent breakout and a nonblank name")
         _check_length(length)
-        bk = Breakout(id=id, bundle=self, parent=after, length_from_parent=length)
+        bk = Breakout(id=id, bundle=self, parent=after, length_from_parent=length, passthrough=passthrough)
         self._breakouts.append(bk)
         if after is None:
             self._root = bk
