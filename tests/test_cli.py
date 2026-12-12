@@ -655,3 +655,17 @@ def test_faces_cli_filters_and_protects_input(repo_root, tmp_path):
     assert _run_cli("faces", str(spec), "--name", "unknown").returncode != 0
     assert _run_cli("faces", str(spec), "-o", str(spec)).returncode != 0
     assert not spec.with_suffix(".wires.yaml").exists()
+
+
+def test_workshop_reports(repo_root, tmp_path):
+    spec = tmp_path / "demo.py"
+    source = (repo_root / "examples/connector_faces.py").read_text()
+    spec.write_text(source)
+    result = _run_cli("labels", str(spec), "--format", "rhino", "--run", "OUTA", "--run", "OUTB")
+    assert result.returncode == 0, result.stderr
+    assert "Manual entries 1" in result.stdout and "character 4" in result.stdout
+    result = _run_cli("checks", str(spec), "--format", "json", "--kind", "continuity", "--bundle", "Panel")
+    assert len(json.loads(result.stdout)["checks"]) == 3
+    result = _run_cli("worksheet", str(spec), "-o", str(spec))
+    assert result.returncode != 0 and spec.read_text() == source
+    assert not spec.with_suffix(".wires.yaml").exists()

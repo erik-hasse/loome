@@ -23,14 +23,17 @@ from loome.bom import (
     render_fuse_schedule_csv,
     render_fuse_schedule_md,
 )
+from loome.checks import render_checks
 from loome.exports import render_bom_json, render_cut_list, render_fuses_json, render_netlist
 from loome.faces import build_faces, render_faces_json
+from loome.labels import render_labels
 from loome.layout.bundle_layout import layout_bundle
 from loome.layout.engine import layout
 from loome.renderers.builder import builder_entries_for_script
 from loome.renderers.bundle import render_bundle
 from loome.renderers.faces import render_faces_svg
 from loome.renderers.svg import render
+from loome.renderers.worksheet import render_worksheet
 from loome.revisions import render_diff
 from loome.routing import render_routes
 from loome.spec import load_spec
@@ -38,6 +41,7 @@ from loome.terminations import render_terminations
 from loome.trunks import build_trunks, render_trunks
 from loome.validation import Diagnostic, validate
 from loome.wire_ids import WireIdCheckError, assign_wire_ids, harness_builder_key
+from loome.workshop import select_work
 
 if TYPE_CHECKING:
     from argparse import Namespace
@@ -138,6 +142,15 @@ def _report(args: Namespace, harness: Harness) -> str:
             args.format
         ]
         return renderer(build_fuse_schedule(harness), harness)
+    if args.cmd in ("labels", "checks", "worksheet"):
+        work = select_work(harness, bundle=args.bundle, runs=args.runs)
+        if args.cmd == "labels":
+            return render_labels(
+                work, args.format, copies=args.copies, width_mm=args.width_mm, height_mm=args.height_mm
+            )
+        if args.cmd == "checks":
+            return render_checks(work, args.format, kind=args.kind)
+        return render_worksheet(work, isolation=args.isolation)
     if args.cmd == "faces":
         if args.format == "json":
             return render_faces_json(harness, args.name)

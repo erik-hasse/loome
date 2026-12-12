@@ -1,0 +1,429 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Connector demo · Fabrication worksheet</title><style>*{box-sizing:border-box}
+body{margin:0;color:#142e40;background:#f3f6f8;font:14px/1.45 system-ui,sans-serif}
+header,main{max-width:1140px;margin:auto;padding:20px 32px;background:white}
+header,.meta,nav,.stats{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{background:#132e40;color:#c3d9dc;justify-content:space-between;font:12px monospace;letter-spacing:1px}
+header b{color:#8de6d1;font-size:17px}
+button{font:600 13px system-ui;cursor:pointer;border:0;border-radius:5px;padding:9px 12px;background:#e7eff2;color:#132e40}
+#save{background:#90e3ce}
+.eyebrow,th,small{font-size:12px;color:#496272}
+.eyebrow{letter-spacing:1px;font-family:monospace;overflow-wrap:anywhere}
+h1{font-size:32px;letter-spacing:-1px;margin:5px 0 14px}
+.stats{gap:24px;border-block:1px solid #c2d4da;padding:13px 0}
+.stats strong{font-size:22px;margin-right:5px;color:#006d64}
+.warning,.hold{color:#984900;font-weight:650}
+.meta{padding-bottom:16px}
+.meta input{width:155px}
+#progress{margin-left:auto}
+#notice:not(:empty){padding:10px;background:#fef2cb;margin-bottom:14px}
+nav{position:sticky;top:0;z-index:2;padding:12px 0;background:white;border-block:1px solid #d7e3e7}
+a{color:#00645e;font-weight:600;text-underline-offset:3px}
+section{scroll-margin-top:85px}
+h2{font-size:19px;margin:25px 0 10px}
+h2 span{color:#007069;font:600 14px monospace;margin-right:6px}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{text-align:left;text-transform:uppercase;letter-spacing:.4px;background:#e6eef2}
+td,th{padding:9px 8px;border-bottom:1px solid #d7e3e7;overflow-wrap:anywhere}
+td b{font-family:monospace;color:#00645e}
+small{display:block}
+tr:nth-child(even){background:#f8fafb}
+input,textarea,select{font:inherit;border:1px solid #afc3cc;border-radius:4px;padding:6px;background:white;color:inherit}
+td input[type=text],textarea{min-width:105px;width:100%;max-width:170px}
+textarea{vertical-align:middle;resize:vertical}
+input[type=checkbox]{width:17px;height:17px;accent-color:#007069}
+tr.fail{background:#fff0ea}
+figure{margin:10px auto;max-width:950px}
+svg{width:100%;height:auto}
+@media(max-width:700px){header,main{padding:14px}nav{position:static}table{min-width:740px}.stats{gap:10px}}
+@page{size:landscape;margin:12mm}
+@media print{
+body,main,header{padding:0;background:white;color:#172c39;font-size:9pt;max-width:none}
+header,nav,#notice{display:none}
+h1{font-size:18pt}
+h2{break-after:avoid;font-size:13pt}
+figure,tr{break-inside:avoid}
+svg{max-height:145mm}
+.scroll{overflow:visible}
+table,th,small{font-size:8pt}
+table{min-width:0}
+th,td{padding:5px}
+thead{display:table-header-group}
+input,select,textarea{font-size:8pt;appearance:none}
+input[type=checkbox]{appearance:auto}
+input::placeholder,textarea::placeholder{color:transparent}
+td input[type=text],textarea{min-width:25mm}
+.printval{display:block;min-width:18mm;white-space:pre-wrap;border-bottom:1px solid #a1b1b8;min-height:6mm}
+}
+@media screen{.printval{display:none}}
+</style></head>
+<body data-plan="8b5ca204348593681bed"><header><div><b>LOOME</b> / FABRICATION</div>
+<div><button id="save">Export record</button> <button id="load">Import</button>
+<input type="file" hidden accept=".json" id="file"> <button id="print">Print / PDF</button></div></header>
+<main><div id="notice" role="status"></div>
+<div class="eyebrow">Whole harness &nbsp; / &nbsp; PLAN 8b5ca204348593681bed</div>
+<h1>Connector demo</h1>
+<div class="stats"><div><strong>6</strong> physical runs</div>
+<div><strong>6</strong> known lengths</div>
+<div><strong>6</strong> markings</div><div><strong>12</strong> check records</div></div>
+<p class="warning"></p>
+<p>Check expectations describe the modeled harness only. Confirm test boundaries and acceptance criteria separately.
+Isolation pairs are candidates on distinct modeled nets. Use the marking column for labels. Run IDs are for tracking.</p>
+<div class="meta"><label>Builder <input type="text" aria-label="Builder"></label>
+<label>Date <input type="text" aria-label="Date"></label><strong id="progress"></strong></div>
+<nav><a href="#s1">Cut &amp; mark</a><a href="#s2">Bundle sections</a><a href="#s3">Terminations</a><a href="#s4">Continuity</a><a href="#s5">Isolation candidates</a><a href="#s6">Connector reference</a></nav><section id="s1"><h2><span>01</span> Cut &amp; mark</h2><div class="scroll"><table><thead><tr><th>Cut</th><th>Run / stock</th><th>Endpoints / path</th><th>Routed</th><th>Cut length</th><th>Print marking</th></tr></thead><tbody><tr><td><input type="checkbox" aria-label="Cut OUTA" ></td><td><b>OUTA</b><small>22 AWG · W</small></td><td>Panel.J1.Data out → D1:1<small>panel → coupling</small></td><td>21 in</td><td><strong>23 in</strong></td><td>OUTA</td></tr><tr><td><input type="checkbox" aria-label="Cut OUTB" ></td><td><b>OUTB</b><small>22 AWG · W</small></td><td>D1:1 → Remote.J1.Data in<small>remote</small></td><td>12 in</td><td><strong>14 in</strong></td><td>OUTB</td></tr><tr><td><input type="checkbox" aria-label="Cut RETURNA" ></td><td><b>RETURNA</b><small>22 AWG · W</small></td><td>Remote.J1.Data out → D1:2<small>remote</small></td><td>12 in</td><td><strong>14 in</strong></td><td>RETURNA</td></tr><tr><td><input type="checkbox" aria-label="Cut RETURNB" ></td><td><b>RETURNB</b><small>22 AWG · W</small></td><td>D1:2 → Panel.J1.Data in<small>coupling → panel</small></td><td>21 in</td><td><strong>23 in</strong></td><td>RETURNB</td></tr><tr><td><input type="checkbox" aria-label="Cut FEEDA" ></td><td><b>FEEDA</b><small>22 AWG · W</small></td><td>Panel.J1.Supply → D1:X<small>panel → coupling</small></td><td>21 in</td><td><strong>23 in</strong></td><td>FEEDA</td></tr><tr><td><input type="checkbox" aria-label="Cut FEEDB" ></td><td><b>FEEDB</b><small>22 AWG · W</small></td><td>D1:X → Remote.J1.Supply<small>remote</small></td><td>12 in</td><td><strong>14 in</strong></td><td>FEEDB</td></tr></tbody></table></div></section><section id="s2"><h2><span>02</span> Bundle sections</h2><div class="scroll"><table><thead><tr><th>Bundle</th><th>Section</th><th>Opening</th><th>Length</th><th>Selected run IDs</th></tr></thead><tbody><tr><td>Panel</td><td>panel → coupling</td><td>—</td><td>18 in</td><td>FEEDA, OUTA, RETURNB</td></tr></tbody></table></div></section><section id="s3"><h2><span>03</span> Terminations</h2><div class="scroll"><table><thead><tr><th>Done</th><th>Connector / half</th><th>Pin</th><th>Signal</th><th>Run ID</th><th>Destination / contact</th></tr></thead><tbody><tr><td><input type="checkbox" aria-label="OUTA at Panel.J1 1" ></td><td>Panel.J1</td><td>1</td><td>Data out</td><td>OUTA</td><td>D1 · cavity 1</td></tr><tr><td><input type="checkbox" aria-label="RETURNB at Panel.J1 2" ></td><td>Panel.J1</td><td>2</td><td>Data in</td><td>RETURNB</td><td>D1 · cavity 2</td></tr><tr><td><input type="checkbox" aria-label="FEEDA at Panel.J1 3" ></td><td>Panel.J1</td><td>3</td><td>Supply</td><td>FEEDA</td><td>D1 · cavity X</td></tr><tr><td><input type="checkbox" aria-label="RETURNA at Remote.J1 1" ></td><td>Remote.J1</td><td>1</td><td>Data out</td><td>RETURNA</td><td>D1 · cavity 2</td></tr><tr><td><input type="checkbox" aria-label="OUTB at Remote.J1 2" ></td><td>Remote.J1</td><td>2</td><td>Data in</td><td>OUTB</td><td>D1 · cavity 1</td></tr><tr><td><input type="checkbox" aria-label="FEEDB at Remote.J1 3" ></td><td>Remote.J1</td><td>3</td><td>Supply</td><td>FEEDB</td><td>D1 · cavity X</td></tr><tr><td><input type="checkbox" aria-label="OUTA at D1 · Panel plug 1" ></td><td>D1 · Panel plug</td><td>1</td><td>Data out</td><td>OUTA</td><td>Socket</td></tr><tr><td><input type="checkbox" aria-label="OUTB at D1 · Remote receptacle 1" ></td><td>D1 · Remote receptacle</td><td>1</td><td>Data in</td><td>OUTB</td><td>Pin</td></tr><tr><td><input type="checkbox" aria-label="RETURNA at D1 · Remote receptacle 2" ></td><td>D1 · Remote receptacle</td><td>2</td><td>Data out</td><td>RETURNA</td><td>Pin</td></tr><tr><td><input type="checkbox" aria-label="RETURNB at D1 · Panel plug 2" ></td><td>D1 · Panel plug</td><td>2</td><td>Data in</td><td>RETURNB</td><td>Socket</td></tr><tr><td><input type="checkbox" aria-label="FEEDA at D1 · Panel plug X" ></td><td>D1 · Panel plug</td><td>X</td><td>Supply</td><td>FEEDA</td><td>Large socket</td></tr><tr><td><input type="checkbox" aria-label="FEEDB at D1 · Remote receptacle X" ></td><td>D1 · Remote receptacle</td><td>X</td><td>Supply</td><td>FEEDB</td><td>Pin</td></tr></tbody></table></div></section><section id="s4"><h2><span>04</span> Continuity</h2><div class="scroll"><table><thead><tr><th>Run / signal</th><th>From</th><th>To</th><th>Result</th><th>Measured</th><th>Notes</th></tr></thead><tbody><tr><td><b>OUTA</b><small>Data out</small></td><td>Panel.J1 · pin 1</td><td>D1 · Panel plug · cavity 1</td><td><select aria-label="Result 1"><option value="">Pending</option>
+        <option>Pass</option><option>Fail</option><option>Review</option><option>N/A</option></select></td><td><input type="text" aria-label="Measurement 1" placeholder="Value + unit"></td><td><textarea rows="1" aria-label="Notes 1" placeholder="Notes"></textarea></td></tr><tr><td><b>OUTB</b><small>Data in</small></td><td>Remote.J1 · pin 2</td><td>D1 · Remote receptacle · cavity 1</td><td><select aria-label="Result 2"><option value="">Pending</option>
+        <option>Pass</option><option>Fail</option><option>Review</option><option>N/A</option></select></td><td><input type="text" aria-label="Measurement 2" placeholder="Value + unit"></td><td><textarea rows="1" aria-label="Notes 2" placeholder="Notes"></textarea></td></tr><tr><td><b>RETURNA</b><small>Data out</small></td><td>Remote.J1 · pin 1</td><td>D1 · Remote receptacle · cavity 2</td><td><select aria-label="Result 3"><option value="">Pending</option>
+        <option>Pass</option><option>Fail</option><option>Review</option><option>N/A</option></select></td><td><input type="text" aria-label="Measurement 3" placeholder="Value + unit"></td><td><textarea rows="1" aria-label="Notes 3" placeholder="Notes"></textarea></td></tr><tr><td><b>RETURNB</b><small>Data in</small></td><td>Panel.J1 · pin 2</td><td>D1 · Panel plug · cavity 2</td><td><select aria-label="Result 4"><option value="">Pending</option>
+        <option>Pass</option><option>Fail</option><option>Review</option><option>N/A</option></select></td><td><input type="text" aria-label="Measurement 4" placeholder="Value + unit"></td><td><textarea rows="1" aria-label="Notes 4" placeholder="Notes"></textarea></td></tr><tr><td><b>FEEDA</b><small>Supply</small></td><td>Panel.J1 · pin 3</td><td>D1 · Panel plug · cavity X</td><td><select aria-label="Result 5"><option value="">Pending</option>
+        <option>Pass</option><option>Fail</option><option>Review</option><option>N/A</option></select></td><td><input type="text" aria-label="Measurement 5" placeholder="Value + unit"></td><td><textarea rows="1" aria-label="Notes 5" placeholder="Notes"></textarea></td></tr><tr><td><b>FEEDB</b><small>Supply</small></td><td>Remote.J1 · pin 3</td><td>D1 · Remote receptacle · cavity X</td><td><select aria-label="Result 6"><option value="">Pending</option>
+        <option>Pass</option><option>Fail</option><option>Review</option><option>N/A</option></select></td><td><input type="text" aria-label="Measurement 6" placeholder="Value + unit"></td><td><textarea rows="1" aria-label="Notes 6" placeholder="Notes"></textarea></td></tr></tbody></table></div></section><section id="s5"><h2><span>05</span> Isolation candidates</h2><div class="scroll"><table><thead><tr><th>Run / signal</th><th>From</th><th>To</th><th>Result</th><th>Measured</th><th>Notes</th></tr></thead><tbody><tr><td><b>OUTA, RETURNB</b><small>Distinct modeled nets</small></td><td>Panel.J1 · pin 1</td><td>Panel.J1 · pin 2</td><td><select aria-label="Result 7"><option value="">Pending</option>
+        <option>Pass</option><option>Fail</option><option>Review</option><option>N/A</option></select></td><td><input type="text" aria-label="Measurement 7" placeholder="Value + unit"></td><td><textarea rows="1" aria-label="Notes 7" placeholder="Notes"></textarea></td></tr><tr><td><b>FEEDA, OUTA</b><small>Distinct modeled nets</small></td><td>Panel.J1 · pin 1</td><td>Panel.J1 · pin 3</td><td><select aria-label="Result 8"><option value="">Pending</option>
+        <option>Pass</option><option>Fail</option><option>Review</option><option>N/A</option></select></td><td><input type="text" aria-label="Measurement 8" placeholder="Value + unit"></td><td><textarea rows="1" aria-label="Notes 8" placeholder="Notes"></textarea></td></tr><tr><td><b>FEEDA, RETURNB</b><small>Distinct modeled nets</small></td><td>Panel.J1 · pin 2</td><td>Panel.J1 · pin 3</td><td><select aria-label="Result 9"><option value="">Pending</option>
+        <option>Pass</option><option>Fail</option><option>Review</option><option>N/A</option></select></td><td><input type="text" aria-label="Measurement 9" placeholder="Value + unit"></td><td><textarea rows="1" aria-label="Notes 9" placeholder="Notes"></textarea></td></tr><tr><td><b>OUTB, RETURNA</b><small>Distinct modeled nets</small></td><td>Remote.J1 · pin 1</td><td>Remote.J1 · pin 2</td><td><select aria-label="Result 10"><option value="">Pending</option>
+        <option>Pass</option><option>Fail</option><option>Review</option><option>N/A</option></select></td><td><input type="text" aria-label="Measurement 10" placeholder="Value + unit"></td><td><textarea rows="1" aria-label="Notes 10" placeholder="Notes"></textarea></td></tr><tr><td><b>FEEDB, RETURNA</b><small>Distinct modeled nets</small></td><td>Remote.J1 · pin 1</td><td>Remote.J1 · pin 3</td><td><select aria-label="Result 11"><option value="">Pending</option>
+        <option>Pass</option><option>Fail</option><option>Review</option><option>N/A</option></select></td><td><input type="text" aria-label="Measurement 11" placeholder="Value + unit"></td><td><textarea rows="1" aria-label="Notes 11" placeholder="Notes"></textarea></td></tr><tr><td><b>FEEDB, OUTB</b><small>Distinct modeled nets</small></td><td>Remote.J1 · pin 2</td><td>Remote.J1 · pin 3</td><td><select aria-label="Result 12"><option value="">Pending</option>
+        <option>Pass</option><option>Fail</option><option>Review</option><option>N/A</option></select></td><td><input type="text" aria-label="Measurement 12" placeholder="Value + unit"></td><td><textarea rows="1" aria-label="Notes 12" placeholder="Notes"></textarea></td></tr></tbody></table></div></section><section id="s6"><h2><span>06</span> Connector reference</h2><p>Full connector views may include runs outside this selection.</p><figure><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     width="776" height="337.0" viewBox="0 0 776 337.0">
+<defs>
+</defs>
+<rect x="0" y="0" width="776" height="337.0" fill="#ffffff" />
+<rect x="0" y="0" width="776" height="59" fill="#122c41" />
+<text x="24" y="26" font-size="19" fill="white" text-anchor="start" font-family="sans-serif" font-weight="bold">Panel.J1   /   Equipment</text>
+<text x="24" y="45" font-size="10" fill="#b5d8de" text-anchor="start" font-family="sans-serif" font-weight="bold">KEY UP   ·   SCHEMATIC   ·   NOT TO SCALE</text>
+<text x="194.0" y="88" font-size="16" fill="#122c41" text-anchor="middle" font-family="sans-serif" font-weight="bold">Mating face</text>
+<rect x="177.0" y="104" width="34" height="13" rx="3" fill="#122c41" />
+<rect x="98.0" y="115" width="192.0" height="74.0" rx="16" stroke="#122c41" stroke-width="2" fill="#f4f8fa" />
+<circle cx="143.0" cy="152.0" r="17" fill="#006862" stroke="#006862" stroke-width="1.6" />
+<text x="143.0" y="157.0" font-size="14" fill="white" text-anchor="middle" font-family="monospace" font-weight="bold">1</text>
+<circle cx="194.0" cy="152.0" r="17" fill="#006862" stroke="#006862" stroke-width="1.6" />
+<text x="194.0" y="157.0" font-size="14" fill="white" text-anchor="middle" font-family="monospace" font-weight="bold">2</text>
+<circle cx="245.0" cy="152.0" r="17" fill="#006862" stroke="#006862" stroke-width="1.6" />
+<text x="245.0" y="157.0" font-size="14" fill="white" text-anchor="middle" font-family="monospace" font-weight="bold">3</text>
+<text x="582.0" y="88" font-size="16" fill="#122c41" text-anchor="middle" font-family="sans-serif" font-weight="bold">Wire entry</text>
+<rect x="565.0" y="104" width="34" height="13" rx="3" fill="#122c41" />
+<rect x="486.0" y="115" width="192.0" height="74.0" rx="16" stroke="#122c41" stroke-width="2" fill="#f4f8fa" />
+<circle cx="633.0" cy="152.0" r="17" fill="#006862" stroke="#006862" stroke-width="1.6" />
+<text x="633.0" y="157.0" font-size="14" fill="white" text-anchor="middle" font-family="monospace" font-weight="bold">1</text>
+<circle cx="582.0" cy="152.0" r="17" fill="#006862" stroke="#006862" stroke-width="1.6" />
+<text x="582.0" y="157.0" font-size="14" fill="white" text-anchor="middle" font-family="monospace" font-weight="bold">2</text>
+<circle cx="531.0" cy="152.0" r="17" fill="#006862" stroke="#006862" stroke-width="1.6" />
+<text x="531.0" y="157.0" font-size="14" fill="white" text-anchor="middle" font-family="monospace" font-weight="bold">3</text>
+<rect x="24" y="207.0" width="728" height="26" fill="#dae7ec" />
+<text x="34" y="225.0" font-size="11" fill="#122c41" text-anchor="start" font-family="sans-serif" font-weight="bold">CAVITY</text>
+<text x="134" y="225.0" font-size="11" fill="#122c41" text-anchor="start" font-family="sans-serif" font-weight="bold">SIGNAL</text>
+<text x="319" y="225.0" font-size="11" fill="#122c41" text-anchor="start" font-family="sans-serif" font-weight="bold">MARKING / STATUS</text>
+<text x="494" y="225.0" font-size="11" fill="#122c41" text-anchor="start" font-family="sans-serif" font-weight="bold">CONTACT TYPE</text>
+<rect x="24" y="233.0" width="728" height="27" fill="#f3f7f9" />
+<text x="34" y="251.0" font-size="13" fill="#006862" text-anchor="start" font-family="monospace" font-weight="bold">1</text>
+<text x="134" y="251.0" font-size="13" fill="#122c41" text-anchor="start" font-family="sans-serif" font-weight="normal">Data out</text>
+<text x="319" y="251.0" font-size="13" fill="#006862" text-anchor="start" font-family="monospace" font-weight="normal">OUTA</text>
+<text x="494" y="251.0" font-size="13" fill="#122c41" text-anchor="start" font-family="monospace" font-weight="normal">Pin</text>
+<text x="34" y="278.0" font-size="13" fill="#006862" text-anchor="start" font-family="monospace" font-weight="bold">2</text>
+<text x="134" y="278.0" font-size="13" fill="#122c41" text-anchor="start" font-family="sans-serif" font-weight="normal">Data in</text>
+<text x="319" y="278.0" font-size="13" fill="#006862" text-anchor="start" font-family="monospace" font-weight="normal">RETURNB</text>
+<text x="494" y="278.0" font-size="13" fill="#122c41" text-anchor="start" font-family="monospace" font-weight="normal">Pin</text>
+<rect x="24" y="287.0" width="728" height="27" fill="#f3f7f9" />
+<text x="34" y="305.0" font-size="13" fill="#006862" text-anchor="start" font-family="monospace" font-weight="bold">3</text>
+<text x="134" y="305.0" font-size="13" fill="#122c41" text-anchor="start" font-family="sans-serif" font-weight="normal">Supply</text>
+<text x="319" y="305.0" font-size="13" fill="#006862" text-anchor="start" font-family="monospace" font-weight="normal">FEEDA</text>
+<text x="494" y="305.0" font-size="13" fill="#122c41" text-anchor="start" font-family="monospace" font-weight="normal">Pin</text>
+</svg></figure><figure><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     width="776" height="337.0" viewBox="0 0 776 337.0">
+<defs>
+</defs>
+<rect x="0" y="0" width="776" height="337.0" fill="#ffffff" />
+<rect x="0" y="0" width="776" height="59" fill="#122c41" />
+<text x="24" y="26" font-size="19" fill="white" text-anchor="start" font-family="sans-serif" font-weight="bold">Remote.J1   /   Equipment</text>
+<text x="24" y="45" font-size="10" fill="#b5d8de" text-anchor="start" font-family="sans-serif" font-weight="bold">KEY UP   ·   SCHEMATIC   ·   NOT TO SCALE</text>
+<text x="194.0" y="88" font-size="16" fill="#122c41" text-anchor="middle" font-family="sans-serif" font-weight="bold">Mating face</text>
+<rect x="177.0" y="104" width="34" height="13" rx="3" fill="#122c41" />
+<rect x="98.0" y="115" width="192.0" height="74.0" rx="16" stroke="#122c41" stroke-width="2" fill="#f4f8fa" />
+<circle cx="143.0" cy="152.0" r="17" fill="#006862" stroke="#006862" stroke-width="1.6" />
+<text x="143.0" y="157.0" font-size="14" fill="white" text-anchor="middle" font-family="monospace" font-weight="bold">1</text>
+<circle cx="194.0" cy="152.0" r="17" fill="#006862" stroke="#006862" stroke-width="1.6" />
+<text x="194.0" y="157.0" font-size="14" fill="white" text-anchor="middle" font-family="monospace" font-weight="bold">2</text>
+<circle cx="245.0" cy="152.0" r="17" fill="#006862" stroke="#006862" stroke-width="1.6" />
+<text x="245.0" y="157.0" font-size="14" fill="white" text-anchor="middle" font-family="monospace" font-weight="bold">3</text>
+<text x="582.0" y="88" font-size="16" fill="#122c41" text-anchor="middle" font-family="sans-serif" font-weight="bold">Wire entry</text>
+<rect x="565.0" y="104" width="34" height="13" rx="3" fill="#122c41" />
+<rect x="486.0" y="115" width="192.0" height="74.0" rx="16" stroke="#122c41" stroke-width="2" fill="#f4f8fa" />
+<circle cx="633.0" cy="152.0" r="17" fill="#006862" stroke="#006862" stroke-width="1.6" />
+<text x="633.0" y="157.0" font-size="14" fill="white" text-anchor="middle" font-family="monospace" font-weight="bold">1</text>
+<circle cx="582.0" cy="152.0" r="17" fill="#006862" stroke="#006862" stroke-width="1.6" />
+<text x="582.0" y="157.0" font-size="14" fill="white" text-anchor="middle" font-family="monospace" font-weight="bold">2</text>
+<circle cx="531.0" cy="152.0" r="17" fill="#006862" stroke="#006862" stroke-width="1.6" />
+<text x="531.0" y="157.0" font-size="14" fill="white" text-anchor="middle" font-family="monospace" font-weight="bold">3</text>
+<rect x="24" y="207.0" width="728" height="26" fill="#dae7ec" />
+<text x="34" y="225.0" font-size="11" fill="#122c41" text-anchor="start" font-family="sans-serif" font-weight="bold">CAVITY</text>
+<text x="134" y="225.0" font-size="11" fill="#122c41" text-anchor="start" font-family="sans-serif" font-weight="bold">SIGNAL</text>
+<text x="319" y="225.0" font-size="11" fill="#122c41" text-anchor="start" font-family="sans-serif" font-weight="bold">MARKING / STATUS</text>
+<text x="494" y="225.0" font-size="11" fill="#122c41" text-anchor="start" font-family="sans-serif" font-weight="bold">CONTACT TYPE</text>
+<rect x="24" y="233.0" width="728" height="27" fill="#f3f7f9" />
+<text x="34" y="251.0" font-size="13" fill="#006862" text-anchor="start" font-family="monospace" font-weight="bold">1</text>
+<text x="134" y="251.0" font-size="13" fill="#122c41" text-anchor="start" font-family="sans-serif" font-weight="normal">Data out</text>
+<text x="319" y="251.0" font-size="13" fill="#006862" text-anchor="start" font-family="monospace" font-weight="normal">RETURNA</text>
+<text x="494" y="251.0" font-size="13" fill="#122c41" text-anchor="start" font-family="monospace" font-weight="normal">Pin</text>
+<text x="34" y="278.0" font-size="13" fill="#006862" text-anchor="start" font-family="monospace" font-weight="bold">2</text>
+<text x="134" y="278.0" font-size="13" fill="#122c41" text-anchor="start" font-family="sans-serif" font-weight="normal">Data in</text>
+<text x="319" y="278.0" font-size="13" fill="#006862" text-anchor="start" font-family="monospace" font-weight="normal">OUTB</text>
+<text x="494" y="278.0" font-size="13" fill="#122c41" text-anchor="start" font-family="monospace" font-weight="normal">Pin</text>
+<rect x="24" y="287.0" width="728" height="27" fill="#f3f7f9" />
+<text x="34" y="305.0" font-size="13" fill="#006862" text-anchor="start" font-family="monospace" font-weight="bold">3</text>
+<text x="134" y="305.0" font-size="13" fill="#122c41" text-anchor="start" font-family="sans-serif" font-weight="normal">Supply</text>
+<text x="319" y="305.0" font-size="13" fill="#006862" text-anchor="start" font-family="monospace" font-weight="normal">FEEDB</text>
+<text x="494" y="305.0" font-size="13" fill="#122c41" text-anchor="start" font-family="monospace" font-weight="normal">Pin</text>
+</svg></figure><figure><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     width="776" height="442.0" viewBox="0 0 776 442.0">
+<defs>
+</defs>
+<rect x="0" y="0" width="776" height="442.0" fill="#ffffff" />
+<rect x="0" y="0" width="776" height="59" fill="#122c41" />
+<text x="24" y="26" font-size="19" fill="white" text-anchor="start" font-family="sans-serif" font-weight="bold">D1   /   Panel plug</text>
+<text x="24" y="45" font-size="10" fill="#b5d8de" text-anchor="start" font-family="sans-serif" font-weight="bold">KEY UP   ·   SCHEMATIC   ·   NOT TO SCALE</text>
+<text x="752" y="34" font-size="15" fill="white" text-anchor="end" font-family="monospace" font-weight="normal">DEMO-P5</text>
+<text x="194.0" y="88" font-size="16" fill="#122c41" text-anchor="middle" font-family="sans-serif" font-weight="bold">Mating face</text>
+<rect x="177.0" y="104" width="34" height="13" rx="3" fill="#122c41" />
+<rect x="98.0" y="115" width="192.0" height="125.0" rx="16" stroke="#122c41" stroke-width="2" fill="#f4f8fa" />
+<circle cx="143.0" cy="152.0" r="17" fill="#006862" stroke="#006862" stroke-width="1.6" />
+<text x="143.0" y="157.0" font-size="14" fill="white" text-anchor="middle" font-family="monospace" font-weight="bold">1</text>
+<circle cx="194.0" cy="152.0" r="17" fill="#006862" stroke="#006862" stroke-width="1.6" />
+<text x="194.0" y="157.0" font-size="14" fill="white" text-anchor="middle" font-family="monospace" font-weight="bold">2</text>
+<circle cx="245.0" cy="152.0" r="17" fill="white" stroke="#8396a4" stroke-width="1.6" />
+<text x="245.0" y="157.0" font-size="14" fill="#465f72" text-anchor="middle" font-family="monospace" font-weight="bold">3</text>
+<circle cx="168.5" cy="203.0" r="17" fill="#006862" stroke="#006862" stroke-width="1.6" />
+<text x="168.5" y="208.0" font-size="14" fill="white" text-anchor="middle" font-family="monospace" font-weight="bold">X</text>
+<circle cx="219.5" cy="203.0" r="17" fill="#fff3d5" stroke="#a76207" stroke-width="1.6" />
+<text x="219.5" y="208.0" font-size="14" fill="#834600" text-anchor="middle" font-family="monospace" font-weight="bold">Y</text>
+<text x="582.0" y="88" font-size="16" fill="#122c41" text-anchor="middle" font-family="sans-serif" font-weight="bold">Wire entry</text>
+<rect x="565.0" y="104" width="34" height="13" rx="3" fill="#122c41" />
+<rect x="486.0" y="115" width="192.0" height="125.0" rx="16" stroke="#122c41" stroke-width="2" fill="#f4f8fa" />
+<circle cx="633.0" cy="152.0" r="17" fill="#006862" stroke="#006862" stroke-width="1.6" />
+<text x="633.0" y="157.0" font-size="14" fill="white" text-anchor="middle" font-family="monospace" font-weight="bold">1</text>
+<circle cx="582.0" cy="152.0" r="17" fill="#006862" stroke="#006862" stroke-width="1.6" />
+<text x="582.0" y="157.0" font-size="14" fill="white" text-anchor="middle" font-family="monospace" font-weight="bold">2</text>
+<circle cx="531.0" cy="152.0" r="17" fill="white" stroke="#8396a4" stroke-width="1.6" />
+<text x="531.0" y="157.0" font-size="14" fill="#465f72" text-anchor="middle" font-family="monospace" font-weight="bold">3</text>
+<circle cx="607.5" cy="203.0" r="17" fill="#006862" stroke="#006862" stroke-width="1.6" />
+<text x="607.5" y="208.0" font-size="14" fill="white" text-anchor="middle" font-family="monospace" font-weight="bold">X</text>
+<circle cx="556.5" cy="203.0" r="17" fill="#fff3d5" stroke="#a76207" stroke-width="1.6" />
+<text x="556.5" y="208.0" font-size="14" fill="#834600" text-anchor="middle" font-family="monospace" font-weight="bold">Y</text>
+<rect x="24" y="258.0" width="728" height="26" fill="#dae7ec" />
+<text x="34" y="276.0" font-size="11" fill="#122c41" text-anchor="start" font-family="sans-serif" font-weight="bold">CAVITY</text>
+<text x="134" y="276.0" font-size="11" fill="#122c41" text-anchor="start" font-family="sans-serif" font-weight="bold">SIGNAL</text>
+<text x="319" y="276.0" font-size="11" fill="#122c41" text-anchor="start" font-family="sans-serif" font-weight="bold">MARKING / STATUS</text>
+<text x="494" y="276.0" font-size="11" fill="#122c41" text-anchor="start" font-family="sans-serif" font-weight="bold">CONTACT TYPE</text>
+<rect x="24" y="284.0" width="728" height="27" fill="#f3f7f9" />
+<text x="34" y="302.0" font-size="13" fill="#006862" text-anchor="start" font-family="monospace" font-weight="bold">1</text>
+<text x="134" y="302.0" font-size="13" fill="#122c41" text-anchor="start" font-family="sans-serif" font-weight="normal">Data out</text>
+<text x="319" y="302.0" font-size="13" fill="#006862" text-anchor="start" font-family="monospace" font-weight="normal">OUTA</text>
+<text x="494" y="302.0" font-size="13" fill="#122c41" text-anchor="start" font-family="monospace" font-weight="normal">Socket</text>
+<text x="34" y="329.0" font-size="13" fill="#006862" text-anchor="start" font-family="monospace" font-weight="bold">2</text>
+<text x="134" y="329.0" font-size="13" fill="#122c41" text-anchor="start" font-family="sans-serif" font-weight="normal">Data in</text>
+<text x="319" y="329.0" font-size="13" fill="#006862" text-anchor="start" font-family="monospace" font-weight="normal">RETURNB</text>
+<text x="494" y="329.0" font-size="13" fill="#122c41" text-anchor="start" font-family="monospace" font-weight="normal">Socket</text>
+<rect x="24" y="338.0" width="728" height="27" fill="#f3f7f9" />
+<text x="34" y="356.0" font-size="13" fill="#465f72" text-anchor="start" font-family="monospace" font-weight="bold">3</text>
+<text x="134" y="356.0" font-size="13" fill="#122c41" text-anchor="start" font-family="sans-serif" font-weight="normal">—</text>
+<text x="319" y="356.0" font-size="13" fill="#465f72" text-anchor="start" font-family="monospace" font-weight="normal">unused</text>
+<text x="494" y="356.0" font-size="13" fill="#122c41" text-anchor="start" font-family="monospace" font-weight="normal">Socket</text>
+<text x="34" y="383.0" font-size="13" fill="#006862" text-anchor="start" font-family="monospace" font-weight="bold">X</text>
+<text x="134" y="383.0" font-size="13" fill="#122c41" text-anchor="start" font-family="sans-serif" font-weight="normal">Supply</text>
+<text x="319" y="383.0" font-size="13" fill="#006862" text-anchor="start" font-family="monospace" font-weight="normal">FEEDA</text>
+<text x="494" y="383.0" font-size="13" fill="#122c41" text-anchor="start" font-family="monospace" font-weight="normal">Large socket</text>
+<rect x="24" y="392.0" width="728" height="27" fill="#f3f7f9" />
+<text x="34" y="410.0" font-size="13" fill="#834600" text-anchor="start" font-family="monospace" font-weight="bold">Y</text>
+<text x="134" y="410.0" font-size="13" fill="#122c41" text-anchor="start" font-family="sans-serif" font-weight="normal">—</text>
+<text x="319" y="410.0" font-size="13" fill="#834600" text-anchor="start" font-family="monospace" font-weight="normal">reserved</text>
+<text x="494" y="410.0" font-size="13" fill="#122c41" text-anchor="start" font-family="monospace" font-weight="normal">Socket</text>
+</svg></figure><figure><svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     width="776" height="442.0" viewBox="0 0 776 442.0">
+<defs>
+</defs>
+<rect x="0" y="0" width="776" height="442.0" fill="#ffffff" />
+<rect x="0" y="0" width="776" height="59" fill="#122c41" />
+<text x="24" y="26" font-size="19" fill="white" text-anchor="start" font-family="sans-serif" font-weight="bold">D1   /   Remote receptacle</text>
+<text x="24" y="45" font-size="10" fill="#b5d8de" text-anchor="start" font-family="sans-serif" font-weight="bold">KEY UP   ·   SCHEMATIC   ·   NOT TO SCALE</text>
+<text x="752" y="34" font-size="15" fill="white" text-anchor="end" font-family="monospace" font-weight="normal">DEMO-R5</text>
+<text x="194.0" y="88" font-size="16" fill="#122c41" text-anchor="middle" font-family="sans-serif" font-weight="bold">Mating face</text>
+<rect x="177.0" y="104" width="34" height="13" rx="3" fill="#122c41" />
+<rect x="98.0" y="115" width="192.0" height="125.0" rx="16" stroke="#122c41" stroke-width="2" fill="#f4f8fa" />
+<circle cx="245.0" cy="152.0" r="17" fill="#006862" stroke="#006862" stroke-width="1.6" />
+<text x="245.0" y="157.0" font-size="14" fill="white" text-anchor="middle" font-family="monospace" font-weight="bold">1</text>
+<circle cx="194.0" cy="152.0" r="17" fill="#006862" stroke="#006862" stroke-width="1.6" />
+<text x="194.0" y="157.0" font-size="14" fill="white" text-anchor="middle" font-family="monospace" font-weight="bold">2</text>
+<circle cx="143.0" cy="152.0" r="17" fill="white" stroke="#8396a4" stroke-width="1.6" />
+<text x="143.0" y="157.0" font-size="14" fill="#465f72" text-anchor="middle" font-family="monospace" font-weight="bold">3</text>
+<circle cx="219.5" cy="203.0" r="17" fill="#006862" stroke="#006862" stroke-width="1.6" />
+<text x="219.5" y="208.0" font-size="14" fill="white" text-anchor="middle" font-family="monospace" font-weight="bold">X</text>
+<circle cx="168.5" cy="203.0" r="17" fill="#fff3d5" stroke="#a76207" stroke-width="1.6" />
+<text x="168.5" y="208.0" font-size="14" fill="#834600" text-anchor="middle" font-family="monospace" font-weight="bold">Y</text>
+<text x="582.0" y="88" font-size="16" fill="#122c41" text-anchor="middle" font-family="sans-serif" font-weight="bold">Wire entry</text>
+<rect x="565.0" y="104" width="34" height="13" rx="3" fill="#122c41" />
+<rect x="486.0" y="115" width="192.0" height="125.0" rx="16" stroke="#122c41" stroke-width="2" fill="#f4f8fa" />
+<circle cx="531.0" cy="152.0" r="17" fill="#006862" stroke="#006862" stroke-width="1.6" />
+<text x="531.0" y="157.0" font-size="14" fill="white" text-anchor="middle" font-family="monospace" font-weight="bold">1</text>
+<circle cx="582.0" cy="152.0" r="17" fill="#006862" stroke="#006862" stroke-width="1.6" />
+<text x="582.0" y="157.0" font-size="14" fill="white" text-anchor="middle" font-family="monospace" font-weight="bold">2</text>
+<circle cx="633.0" cy="152.0" r="17" fill="white" stroke="#8396a4" stroke-width="1.6" />
+<text x="633.0" y="157.0" font-size="14" fill="#465f72" text-anchor="middle" font-family="monospace" font-weight="bold">3</text>
+<circle cx="556.5" cy="203.0" r="17" fill="#006862" stroke="#006862" stroke-width="1.6" />
+<text x="556.5" y="208.0" font-size="14" fill="white" text-anchor="middle" font-family="monospace" font-weight="bold">X</text>
+<circle cx="607.5" cy="203.0" r="17" fill="#fff3d5" stroke="#a76207" stroke-width="1.6" />
+<text x="607.5" y="208.0" font-size="14" fill="#834600" text-anchor="middle" font-family="monospace" font-weight="bold">Y</text>
+<rect x="24" y="258.0" width="728" height="26" fill="#dae7ec" />
+<text x="34" y="276.0" font-size="11" fill="#122c41" text-anchor="start" font-family="sans-serif" font-weight="bold">CAVITY</text>
+<text x="134" y="276.0" font-size="11" fill="#122c41" text-anchor="start" font-family="sans-serif" font-weight="bold">SIGNAL</text>
+<text x="319" y="276.0" font-size="11" fill="#122c41" text-anchor="start" font-family="sans-serif" font-weight="bold">MARKING / STATUS</text>
+<text x="494" y="276.0" font-size="11" fill="#122c41" text-anchor="start" font-family="sans-serif" font-weight="bold">CONTACT TYPE</text>
+<rect x="24" y="284.0" width="728" height="27" fill="#f3f7f9" />
+<text x="34" y="302.0" font-size="13" fill="#006862" text-anchor="start" font-family="monospace" font-weight="bold">1</text>
+<text x="134" y="302.0" font-size="13" fill="#122c41" text-anchor="start" font-family="sans-serif" font-weight="normal">Data in</text>
+<text x="319" y="302.0" font-size="13" fill="#006862" text-anchor="start" font-family="monospace" font-weight="normal">OUTB</text>
+<text x="494" y="302.0" font-size="13" fill="#122c41" text-anchor="start" font-family="monospace" font-weight="normal">Pin</text>
+<text x="34" y="329.0" font-size="13" fill="#006862" text-anchor="start" font-family="monospace" font-weight="bold">2</text>
+<text x="134" y="329.0" font-size="13" fill="#122c41" text-anchor="start" font-family="sans-serif" font-weight="normal">Data out</text>
+<text x="319" y="329.0" font-size="13" fill="#006862" text-anchor="start" font-family="monospace" font-weight="normal">RETURNA</text>
+<text x="494" y="329.0" font-size="13" fill="#122c41" text-anchor="start" font-family="monospace" font-weight="normal">Pin</text>
+<rect x="24" y="338.0" width="728" height="27" fill="#f3f7f9" />
+<text x="34" y="356.0" font-size="13" fill="#465f72" text-anchor="start" font-family="monospace" font-weight="bold">3</text>
+<text x="134" y="356.0" font-size="13" fill="#122c41" text-anchor="start" font-family="sans-serif" font-weight="normal">—</text>
+<text x="319" y="356.0" font-size="13" fill="#465f72" text-anchor="start" font-family="monospace" font-weight="normal">unused</text>
+<text x="494" y="356.0" font-size="13" fill="#122c41" text-anchor="start" font-family="monospace" font-weight="normal">Pin</text>
+<text x="34" y="383.0" font-size="13" fill="#006862" text-anchor="start" font-family="monospace" font-weight="bold">X</text>
+<text x="134" y="383.0" font-size="13" fill="#122c41" text-anchor="start" font-family="sans-serif" font-weight="normal">Supply</text>
+<text x="319" y="383.0" font-size="13" fill="#006862" text-anchor="start" font-family="monospace" font-weight="normal">FEEDB</text>
+<text x="494" y="383.0" font-size="13" fill="#122c41" text-anchor="start" font-family="monospace" font-weight="normal">Pin</text>
+<rect x="24" y="392.0" width="728" height="27" fill="#f3f7f9" />
+<text x="34" y="410.0" font-size="13" fill="#834600" text-anchor="start" font-family="monospace" font-weight="bold">Y</text>
+<text x="134" y="410.0" font-size="13" fill="#122c41" text-anchor="start" font-family="sans-serif" font-weight="normal">—</text>
+<text x="319" y="410.0" font-size="13" fill="#834600" text-anchor="start" font-family="monospace" font-weight="normal">reserved</text>
+<text x="494" y="410.0" font-size="13" fill="#122c41" text-anchor="start" font-family="monospace" font-weight="normal">Pin</text>
+</svg></figure></section></main>
+<script type="application/json" id="manifest">{"bundle": "Whole harness", "checks": [{"end": "D1 \u00b7 Panel plug \u00b7 cavity 1", "kind": "continuity", "measurement": "", "notes": "", "result": "", "runs": ["OUTA"], "signal": "Data out", "start": "Panel.J1 \u00b7 pin 1"}, {"end": "D1 \u00b7 Remote receptacle \u00b7 cavity 1", "kind": "continuity", "measurement": "", "notes": "", "result": "", "runs": ["OUTB"], "signal": "Data in", "start": "Remote.J1 \u00b7 pin 2"}, {"end": "D1 \u00b7 Remote receptacle \u00b7 cavity 2", "kind": "continuity", "measurement": "", "notes": "", "result": "", "runs": ["RETURNA"], "signal": "Data out", "start": "Remote.J1 \u00b7 pin 1"}, {"end": "D1 \u00b7 Panel plug \u00b7 cavity 2", "kind": "continuity", "measurement": "", "notes": "", "result": "", "runs": ["RETURNB"], "signal": "Data in", "start": "Panel.J1 \u00b7 pin 2"}, {"end": "D1 \u00b7 Panel plug \u00b7 cavity X", "kind": "continuity", "measurement": "", "notes": "", "result": "", "runs": ["FEEDA"], "signal": "Supply", "start": "Panel.J1 \u00b7 pin 3"}, {"end": "D1 \u00b7 Remote receptacle \u00b7 cavity X", "kind": "continuity", "measurement": "", "notes": "", "result": "", "runs": ["FEEDB"], "signal": "Supply", "start": "Remote.J1 \u00b7 pin 3"}, {"end": "Panel.J1 \u00b7 pin 2", "kind": "isolation", "measurement": "", "notes": "", "result": "", "runs": ["OUTA", "RETURNB"], "signal": "Distinct modeled nets", "start": "Panel.J1 \u00b7 pin 1"}, {"end": "Panel.J1 \u00b7 pin 3", "kind": "isolation", "measurement": "", "notes": "", "result": "", "runs": ["FEEDA", "OUTA"], "signal": "Distinct modeled nets", "start": "Panel.J1 \u00b7 pin 1"}, {"end": "Panel.J1 \u00b7 pin 3", "kind": "isolation", "measurement": "", "notes": "", "result": "", "runs": ["FEEDA", "RETURNB"], "signal": "Distinct modeled nets", "start": "Panel.J1 \u00b7 pin 2"}, {"end": "Remote.J1 \u00b7 pin 2", "kind": "isolation", "measurement": "", "notes": "", "result": "", "runs": ["OUTB", "RETURNA"], "signal": "Distinct modeled nets", "start": "Remote.J1 \u00b7 pin 1"}, {"end": "Remote.J1 \u00b7 pin 3", "kind": "isolation", "measurement": "", "notes": "", "result": "", "runs": ["FEEDB", "RETURNA"], "signal": "Distinct modeled nets", "start": "Remote.J1 \u00b7 pin 1"}, {"end": "Remote.J1 \u00b7 pin 3", "kind": "isolation", "measurement": "", "notes": "", "result": "", "runs": ["FEEDB", "OUTB"], "signal": "Distinct modeled nets", "start": "Remote.J1 \u00b7 pin 2"}], "cuts": [{"base_id": "OUT", "cable_id": null, "color": "W", "conductors": 1, "from": "Panel.J1.Data out", "gauge": 22, "has_drain": null, "id": "OUTA", "kind": "wire", "label": "OUTA", "length": 23.0, "length_unit": "in", "side": "A", "system": "GEN", "to": "D1:1"}, {"base_id": "OUT", "cable_id": null, "color": "W", "conductors": 1, "from": "D1:1", "gauge": 22, "has_drain": null, "id": "OUTB", "kind": "wire", "label": "OUTB", "length": 14.0, "length_unit": "in", "side": "B", "system": "GEN", "to": "Remote.J1.Data in"}, {"base_id": "RETURN", "cable_id": null, "color": "W", "conductors": 1, "from": "Remote.J1.Data out", "gauge": 22, "has_drain": null, "id": "RETURNA", "kind": "wire", "label": "RETURNA", "length": 14.0, "length_unit": "in", "side": "A", "system": "GEN", "to": "D1:2"}, {"base_id": "RETURN", "cable_id": null, "color": "W", "conductors": 1, "from": "D1:2", "gauge": 22, "has_drain": null, "id": "RETURNB", "kind": "wire", "label": "RETURNB", "length": 23.0, "length_unit": "in", "side": "B", "system": "GEN", "to": "Panel.J1.Data in"}, {"base_id": "FEED", "cable_id": null, "color": "W", "conductors": 1, "from": "Panel.J1.Supply", "gauge": 22, "has_drain": null, "id": "FEEDA", "kind": "wire", "label": "FEEDA", "length": 23.0, "length_unit": "in", "side": "A", "system": "GEN", "to": "D1:X"}, {"base_id": "FEED", "cable_id": null, "color": "W", "conductors": 1, "from": "D1:X", "gauge": 22, "has_drain": null, "id": "FEEDB", "kind": "wire", "label": "FEEDB", "length": 14.0, "length_unit": "in", "side": "B", "system": "GEN", "to": "Remote.J1.Supply"}], "harness": "Connector demo", "pins": {"FEEDA": [{"conductor": "Panel[J1.3] \u003c-> Remote[J1.3]", "contact": "Large socket", "disconnect": "D1", "half": "Panel plug", "part_number": "DEMO-P5", "pin": "X", "signal": ""}], "FEEDB": [{"conductor": "Panel[J1.3] \u003c-> Remote[J1.3]", "contact": "Pin", "disconnect": "D1", "half": "Remote receptacle", "part_number": "DEMO-R5", "pin": "X", "signal": ""}], "OUTA": [{"conductor": "Panel[J1.1] \u003c-> Remote[J1.2]", "contact": "Socket", "disconnect": "D1", "half": "Panel plug", "part_number": "DEMO-P5", "pin": "1", "signal": ""}], "OUTB": [{"conductor": "Panel[J1.1] \u003c-> Remote[J1.2]", "contact": "Pin", "disconnect": "D1", "half": "Remote receptacle", "part_number": "DEMO-R5", "pin": "1", "signal": ""}], "RETURNA": [{"conductor": "Panel[J1.2] \u003c-> Remote[J1.1]", "contact": "Pin", "disconnect": "D1", "half": "Remote receptacle", "part_number": "DEMO-R5", "pin": "2", "signal": ""}], "RETURNB": [{"conductor": "Panel[J1.2] \u003c-> Remote[J1.1]", "contact": "Socket", "disconnect": "D1", "half": "Panel plug", "part_number": "DEMO-P5", "pin": "2", "signal": ""}]}}</script>
+<script>"use strict";
+const plan = document.body.dataset.plan;
+const manifest = JSON.parse(document.getElementById("manifest").textContent);
+const controls = [
+  ...document.querySelectorAll(
+    "main input:not(:disabled),main select,main textarea",
+  ),
+];
+const results = controls.filter((el) => el.tagName === "SELECT");
+const notice = document.getElementById("notice");
+const storageKey = "loome:worksheet:" + plan;
+function update() {
+  const count = results.filter((el) => el.value).length;
+  const failed = results.filter((el) => el.value === "Fail").length;
+  document.getElementById("progress").textContent =
+    count + " / " + results.length + " recorded · " + failed + " failed";
+  for (const el of results)
+    el.closest("tr").classList.toggle("fail", el.value === "Fail");
+}
+function fields() {
+  return controls.map((el) => ({
+    name: el.getAttribute("aria-label"),
+    value: el.type === "checkbox" ? el.checked : el.value,
+  }));
+}
+function record() {
+  const checks = manifest.checks.map((check, i) => {
+    const row = results[i].closest("tr");
+    return {
+      ...check,
+      result: results[i].value,
+      measurement: row.querySelector("input").value,
+      notes: row.querySelector("textarea").value,
+    };
+  });
+  return { version: 1, plan, ...manifest, checks, fields: fields() };
+}
+function restore(data) {
+  if (
+    data?.version !== 1 ||
+    data.plan !== plan ||
+    !Array.isArray(data.fields) ||
+    data.fields.length !== controls.length ||
+    !controls.every((el, i) => {
+      const field = data.fields[i];
+      if (field?.name !== el.getAttribute("aria-label")) return false;
+      if (el.type === "checkbox") return typeof field.value === "boolean";
+      return (
+        typeof field.value === "string" &&
+        (el.tagName !== "SELECT" ||
+          [...el.options].some((o) => o.value === field.value))
+      );
+    })
+  )
+    throw new Error("Record does not match this worksheet.");
+  controls.forEach((el, i) => {
+    el[el.type === "checkbox" ? "checked" : "value"] = data.fields[i].value;
+  });
+  update();
+}
+function save() {
+  update();
+  try {
+    localStorage.setItem(
+      storageKey,
+      JSON.stringify({ version: 1, plan, fields: fields() }),
+    );
+  } catch {
+    notice.textContent =
+      "Browser storage unavailable. Export a record before closing.";
+  }
+}
+try {
+  const previous = localStorage.getItem(storageKey);
+  if (previous) restore(JSON.parse(previous));
+} catch {
+  notice.textContent =
+    "Could not read local progress. Import or export a record to keep your work.";
+}
+update();
+document.querySelector("main").addEventListener("input", save);
+document.getElementById("save").onclick = () => {
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(
+    new Blob([JSON.stringify(record(), null, 2)], { type: "application/json" }),
+  );
+  link.download = "loome-" + plan + ".json";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+};
+const file = document.getElementById("file");
+document.getElementById("load").onclick = () => file.click();
+file.onchange = async () => {
+  const selected = file.files[0];
+  file.value = "";
+  if (!selected) return;
+  try {
+    const data = JSON.parse(await selected.text());
+    if (!confirm("Replace the current worksheet entries with this record?"))
+      return;
+    restore(data);
+    notice.textContent = "Record imported.";
+    save();
+  } catch {
+    notice.textContent =
+      "Invalid file or different worksheet. Current entries kept.";
+  }
+};
+document.getElementById("print").onclick = () => window.print();
+window.addEventListener("beforeprint", () => {
+  for (const el of controls) {
+    if (el.type === "checkbox") continue;
+    const span = document.createElement("span");
+    span.className = "printval";
+    span.textContent = el.value;
+    el.hidden = true;
+    el.after(span);
+  }
+});
+window.addEventListener("afterprint", () => {
+  document.querySelectorAll(".printval").forEach((el) => el.remove());
+  controls.forEach((el) => (el.hidden = false));
+});
+</script></body></html>

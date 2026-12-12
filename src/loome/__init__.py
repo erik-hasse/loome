@@ -1,5 +1,6 @@
 from .bundles import Breakout, Bundle, BundleSizing, Route, resolve_route
 from .buses import CanBusLine
+from .checks import Check, build_checks
 from .components.switches import DPDT, DPST, SPDT, SPST
 from .connectors import Cavity, ConnectorFace, MatingPair
 from .disconnects import Disconnect, DisconnectPin
@@ -34,8 +35,13 @@ from .spec import SpecLoadError, load_spec
 from .trunks import TrunkReport, TrunkSection, build_trunks
 from .validation import Diagnostic, validate
 from .wire_ids import assign_wire_ids
+from .workshop import WorkSelection, select_work
 
 __all__ = [
+    "Check",
+    "build_checks",
+    "WorkSelection",
+    "select_work",
     "Diagnostic",
     "FabricationPlan",
     "SpecLoadError",

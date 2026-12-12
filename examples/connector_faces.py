@@ -1,6 +1,17 @@
 """Fictional housings with a keyed, staggered cavity pattern."""
 
-from loome import Cavity, Component, Connector, ConnectorFace, Disconnect, Harness, MatingPair, Pin
+from loome import (
+    Bundle,
+    Cavity,
+    Component,
+    Connector,
+    ConnectorFace,
+    Disconnect,
+    Harness,
+    LengthPolicy,
+    MatingPair,
+    Pin,
+)
 
 plug = ConnectorFace(
     "Panel plug",
@@ -33,4 +44,16 @@ panel.J1.power.connect(remote.J1.power, wire_id="FEED")
 joint.between(panel.J1.tx, remote.J1.rx, pins=[1])
 joint.between(remote.J1.tx, panel.J1.rx, pins=[2])
 joint.between(panel.J1.power, remote.J1.power, pins=["X"])
-harness = Harness("Connector demo")
+# Fictional dimensions for a fabrication worksheet.
+front = Bundle("Panel")
+head = front.breakout("panel")
+end = front.breakout("coupling", after=head, length=18)
+head.attach(panel.J1, leg_length=2)
+end.attach(joint, leg_length=1)
+
+back = Bundle("Remote")
+tip = back.breakout("remote")
+tip.attach(joint, leg_length=1)
+tip.attach(remote.J1, leg_length=11)
+
+harness = Harness("Connector demo", length_unit="in", length_policy=LengthPolicy(extra_per_end=1))

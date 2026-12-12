@@ -388,6 +388,56 @@ bundle of the device on that side. The summary counts all selected runs before `
 filters the rows. Missing measurements appear as `unmeasured` in traces, blank length cells in CSV and
 `null` in JSON. Section lengths follow the breakout sequence, with `?` for an unknown CSV section.
 
+### Fabrication worksheets, checks and labels
+
+Open the [sample worksheet](docs/fabrication-demo.html) locally in a browser, or generate one
+from a trusted spec. The fictional [connector demo](examples/connector_faces.py) has two bundles
+and a disconnect with a mix of A and B ends on each half.
+
+```bash
+loome worksheet examples/connector_faces.py --isolation -o worksheet.html
+loome worksheet examples/partial_routing.py --bundle Main -o main.html
+loome checks examples/connector_faces.py --bundle Panel --kind continuity -o panel.csv
+loome labels examples/connector_faces.py --bundle Panel --format rhino
+loome labels examples/connector_faces.py --run RETURNB --copies 1 --format html -o reprint.html
+```
+
+All three commands default to the whole harness. Use `--bundle` for runs with a path in one
+bundle, including unmeasured paths. Repeat `--run` for exact tracking IDs, including the side
+suffix. A run outside the selected bundle is an error. Check `routes` for missing attachments.
+Use `--check-wire-ids` with a saved registry to catch drift before preparing work.
+
+**Worksheet.** The offline HTML shows cuts, markings, shared sections, terminations, junctions,
+checks and available connector drawings. Full connector views can show surrounding runs for
+context. Pending lengths disable the cut checkbox. Tracking IDs remain visible for unmarked
+cables. Record results, values with units and notes, then use Print / PDF for a paper copy.
+The browser attempts to save progress locally. Use **Export record** before moving or closing
+the file. The JSON includes the plan ID, cuts, pins, checks with results, and form fields.
+Import restores the fields only for a matching worksheet. Changing the selection, plan or
+worksheet layout can invalidate a previous record. Records are separate from the builder and
+wire registry.
+
+**Checks.** CSV is the default. Use `--format json` for structured records. Filter with
+`--kind continuity`, `--kind review` or `--kind isolation`. Continuity rows follow individual
+conductors to their physical endpoints, including disconnect cavities and CAN rails. Shield
+drains and uncertain endpoints need manual review. Isolation candidates pair selected pins
+on the same equipment connector (or component for direct pins) on different modeled nets.
+They can be numerous, so worksheets include them only with `--isolation`. These lists describe
+the wiring model. Confirm test boundaries and acceptance criteria separately. In Python,
+use `build_checks(select_work(harness, bundle="Panel"))` after assigning IDs.
+
+**Labels.** CSV and JSON queue one row per printable marking with `label` and `copies`.
+Blank markings are skipped. Two copies per marking are the default. Use `--copies 1` for
+a single end. HTML uses one page per copy, defaulting to `--width-mm 35 --height-mm 9`.
+Match the stock size, disable browser headers and footers, print at 100% and verify a sample.
+
+For the Rhino 4200, `--format rhino` produces a manual entry plan using
+[DYMO serialization](https://download.dymo.com/UserManuals/Rhino/R4200_UG_en-US.pdf#page=13).
+Enter the first marking in each group, then use the indicated character and increment count
+for a series. Compare the preview and set the copy count on the labeler. Only consecutive
+single-character changes are grouped. Gaps and rollovers start a new entry. Loome does
+not send jobs to the printer.
+
 ### Fabrication and comparison reports
 
 ```bash

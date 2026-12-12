@@ -84,6 +84,32 @@ def main() -> None:
     faces.add_argument("--format", choices=("svg", "json"), default="svg")
     _add_wire_id_args(faces)
 
+    for name, description in (
+        ("worksheet", "Build a printable, offline fabrication worksheet"),
+        ("checks", "Export continuity, isolation and manual review records"),
+        ("labels", "Prepare printable wire labels or a Rhino 4200 entry plan"),
+    ):
+        command = sub.add_parser(name, help=description)
+        command.add_argument("spec")
+        command.add_argument("-o", "--output")
+        command.add_argument("--bundle", help="Only runs with a path in this bundle")
+        command.add_argument(
+            "--run", dest="runs", action="append", default=[], help="Exact tracking ID, repeat to select more"
+        )
+        if name == "worksheet":
+            command.add_argument(
+                "--isolation", action="store_true", help="Include distinct-net pairs at equipment connectors"
+            )
+        elif name == "checks":
+            command.add_argument("--format", choices=("csv", "json"), default="csv")
+            command.add_argument("--kind", choices=("continuity", "isolation", "review"))
+        else:
+            command.add_argument("--format", choices=("csv", "json", "html", "rhino"), default="csv")
+            command.add_argument("--copies", type=int, default=2, help="Copies per marking (default 2)")
+            command.add_argument("--width-mm", type=float, default=35, help="HTML label width in mm")
+            command.add_argument("--height-mm", type=float, default=9, help="HTML label height in mm")
+        _add_wire_id_args(command)
+
     diff = sub.add_parser("diff", help="Compare two harness revisions as JSON")
     diff.add_argument("before")
     diff.add_argument("after")

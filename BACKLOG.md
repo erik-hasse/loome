@@ -2,12 +2,13 @@
 
 ## Resume here
 
-Phase 3 focuses on reusable software features. Use [the routing demo](examples/partial_routing.py)
+Focus on reusable software features. Use [the routing demo](examples/partial_routing.py)
 for UX and tests. Van’s RV-14 sheet 55-02 illustrates shared trunks, separate left and right
 paths, intermediate branches and remote disconnects. Use it as design inspiration only.
 Keep aircraft-specific routing and measurements outside this implementation track.
-Phase 3 core features are complete. Next, start Phase 4 with section fabrication worksheets.
-Keep the interactive routing view and full-scale drawing mode as follow-ups.
+Phases 3 and 4 are delivered. Next, try the workflow on the real N14EV harnesses.
+Start with read-only registry checks, routes and a small selection of physical runs. Capture
+friction before prioritizing interactive routing and full-scale bench layout.
 Keep the installed N14EV constraints in [AGENTS.md](AGENTS.md) in force across every milestone.
 Update this list with completed work, remaining scope and regression tests.
 
@@ -23,7 +24,7 @@ were not recorded.
    `uv run pre-commit run -a` and `uv run loome validate <spec> --check-wire-ids` on each N14EV variant.
 3. **Physical design — core delivered.** Routing and bundle planning, then connector faces, mating
    halves, orientation and cavity diagrams.
-4. **Fabrication and verification.** Section worksheets, continuity and isolation test records,
+4. **Fabrication and verification — delivered.** Section worksheets, continuity and isolation test records,
    then label printing. Support end copies, selective reprints and blank markings. Include
    [Rhino 4200 serialization](https://download.dymo.com/UserManuals/Rhino/R4200_UG_en-US.pdf#page=13)
    batches for compatible patterns and a machine-readable queue for computer-connected printers.
@@ -34,6 +35,15 @@ were not recorded.
    explicit splice syntax, improved symbols and component importers.
 
 The phase sequence sets priorities. The effort groupings below are reference notes.
+
+## Phase 4 checklist
+
+- [x] Offline [fabrication worksheet](docs/fabrication-demo.html) by bundle or selected runs,
+  with pending cuts, connector views, printable results and matching-plan record import.
+- [x] Continuity, manual review and distinct-net isolation candidates in CSV and JSON.
+- [x] Selective label reprints, configurable stock, CSV and JSON queues and Rhino manual batches.
+- [x] Regression checks in `tests/test_workshop.py`, `tests/test_cli.py` and `tests/test_as_built.py`.
+- [ ] Field trial with the actual labeler and stock. Check serialization previews and dimensions.
 
 ## Phase 3 checklist
 
@@ -155,7 +165,7 @@ Regression coverage lives in `test_architecture_regressions.py`, `test_builder_l
   part numbers, backshells, seals, and quantities. The BOM can then move from wire inventory
   toward an orderable build list.
 
-- [ ] **Label printing** — add printable layouts and label-stock configuration using the cut list's printable label field.
+- [x] **Label printing** — add printable layouts and label-stock configuration using the cut list's printable label field.
 
 - [x] Add harness-level cut allowances, unit conversion and rounding with separate routed dimensions.
   See `test_length_policy.py`.
