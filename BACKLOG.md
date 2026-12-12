@@ -6,7 +6,8 @@ Phase 3 focuses on reusable software features. Use [the routing demo](examples/p
 for UX and tests. Van’s RV-14 sheet 55-02 illustrates shared trunks, separate left and right
 paths, intermediate branches and remote disconnects. Use it as design inspiration only.
 Keep aircraft-specific routing and measurements outside this implementation track.
-Next, model connector halves and cavity orientation before drawing connector faces.
+Phase 3 core features are complete. Next, start Phase 4 with section fabrication worksheets.
+Keep the interactive routing view and full-scale drawing mode as follow-ups.
 Keep the installed N14EV constraints in [AGENTS.md](AGENTS.md) in force across every milestone.
 Update this list with completed work, remaining scope and regression tests.
 
@@ -20,7 +21,7 @@ were not recorded.
 2. **Architecture and correctness — completed.** See the review checks below and commits
    `b0f0ecb`, `7d591a6`, `305a735`, `ff7a49a` and `6931170`. Recheck with `uv run pytest`,
    `uv run pre-commit run -a` and `uv run loome validate <spec> --check-wire-ids` on each N14EV variant.
-3. **Physical design — active.** Routing and bundle planning, then connector faces, mating
+3. **Physical design — core delivered.** Routing and bundle planning, then connector faces, mating
    halves, orientation and cavity diagrams.
 4. **Fabrication and verification.** Section worksheets, continuity and isolation test records,
    then label printing. Support end copies, selective reprints and blank markings. Include
@@ -53,7 +54,9 @@ The phase sequence sets priorities. The effort groupings below are reference not
 - [x] Add `bundle --sections` for a dimensioned schedule alongside the schematic.
   See [the demo](docs/trunk-demo.svg), `test_trunks.py` and `test_cli.py` for coverage.
 - [ ] Consider a true-scale, tiled layout for bench assembly as a separate drawing mode.
-- [ ] Add mating halves and oriented connector-face views with unused cavities and contact data.
+- [x] Add mating halves, explicit side assignment per cavity, contact data and key-up
+  face diagrams. See [the demo](docs/connector-faces.svg), `test_faces.py` and `test_cli.py`.
+  Housing assignment changes affect revision and builder keys. Existing specs opt in to geometry.
 
 ## Completed review work
 

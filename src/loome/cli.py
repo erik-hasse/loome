@@ -77,6 +77,13 @@ def main() -> None:
     trunks.add_argument("--details", action="store_true", help="List tracking IDs under each section in text")
     _add_wire_id_args(trunks)
 
+    faces = sub.add_parser("faces", help="Draw declared connector faces and cavity schedules")
+    faces.add_argument("spec")
+    faces.add_argument("-o", "--output", help="Write to a file instead of stdout")
+    faces.add_argument("--name", help="Select a disconnect ID or component label and connector slot, e.g. Box.J1")
+    faces.add_argument("--format", choices=("svg", "json"), default="svg")
+    _add_wire_id_args(faces)
+
     diff = sub.add_parser("diff", help="Compare two harness revisions as JSON")
     diff.add_argument("before")
     diff.add_argument("after")

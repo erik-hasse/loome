@@ -88,6 +88,9 @@ def builder_legacy_progress(harness, entries: list[dict]) -> dict | None:
     assignment = harness._wire_id_assignment
     if assignment is None:
         return None
+    if any(pin.get("half") for entry in entries for pin in entry.get("disconnect_pins", ())):
+        # Legacy keys cannot verify which housing received a wire.
+        return None
     # Older plans did not capture individual cable cavities. Recover other
     # runs but require reconfirmation of cable sides whose pinout is unknown.
     previous = [{k: v for k, v in entry.items() if k != "disconnect_pins"} for entry in entries]

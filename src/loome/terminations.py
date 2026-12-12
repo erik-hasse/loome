@@ -49,8 +49,8 @@ def render_terminations(harness: Harness, format: Literal["csv", "json"] = "csv"
     return buffer.getvalue()
 
 
-def _termination_rows(harness: Harness):
-    plan = plan_fabrication(harness)
+def _termination_rows(harness: Harness, *, plan=None, owner=None):
+    plan = plan or plan_fabrication(harness)
     runs = {plan.identities[label]: (label, run) for label, run in plan.runs()}
 
     def destination_label(endpoint) -> str:
@@ -58,6 +58,8 @@ def _termination_rows(harness: Harness):
         return endpoint_label(matches[0] if len(matches) == 1 else endpoint)
 
     for component, connector, pin, effective in plan.graph.pins:
+        if owner is not None and pin._connector is not owner:
+            continue
         row = dict.fromkeys(_FIELDS)
         row.update(component=component.label, connector=connector, pin=pin.number, signal=pin.signal_name)
         segment_rows = []

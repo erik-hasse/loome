@@ -24,10 +24,12 @@ from loome.bom import (
     render_fuse_schedule_md,
 )
 from loome.exports import render_bom_json, render_cut_list, render_fuses_json, render_netlist
+from loome.faces import build_faces, render_faces_json
 from loome.layout.bundle_layout import layout_bundle
 from loome.layout.engine import layout
 from loome.renderers.builder import builder_entries_for_script
 from loome.renderers.bundle import render_bundle
+from loome.renderers.faces import render_faces_svg
 from loome.renderers.svg import render
 from loome.revisions import render_diff
 from loome.routing import render_routes
@@ -136,6 +138,10 @@ def _report(args: Namespace, harness: Harness) -> str:
             args.format
         ]
         return renderer(build_fuse_schedule(harness), harness)
+    if args.cmd == "faces":
+        if args.format == "json":
+            return render_faces_json(harness, args.name)
+        return render_faces_svg(build_faces(harness, args.name))
     if args.cmd == "trunks":
         return render_trunks(harness, args.format, details=args.details)
     if args.cmd == "routes":
@@ -214,7 +220,7 @@ def _validate(args: Namespace) -> CommandResult:
         stage = "wiring-resolution"
         issues = validate(harness, include_acknowledged=args.include_acknowledged)
         stage = "wire-identity"
-        if not any(issue.code == "ambiguous-class-wiring" for issue in issues):
+        if not any(issue.code in ("ambiguous-class-wiring", "connector-face") for issue in issues):
             assign_wire_ids(harness, path, check=args.check_wire_ids, persist=args.write_wire_ids and not issues)
     except (ValueError, WireIdCheckError, OSError) as exc:
         issues.append(Diagnostic(stage, str(exc), "error", exc.source if isinstance(exc, LocatedError) else None))

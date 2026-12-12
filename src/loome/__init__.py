@@ -1,8 +1,10 @@
 from .bundles import Breakout, Bundle, BundleSizing, Route, resolve_route
 from .buses import CanBusLine
 from .components.switches import DPDT, DPST, SPDT, SPST
+from .connectors import Cavity, ConnectorFace, MatingPair
 from .disconnects import Disconnect, DisconnectPin
 from .fabrication import FabricationPlan, plan_fabrication
+from .faces import FacePosition, FaceSheet, build_faces
 from .harness import Harness, ResolvedGraph
 from .lengths import LengthPolicy
 from .model import (
@@ -63,6 +65,12 @@ __all__ = [
     "CircuitBreakerBank",
     "Component",
     "Connector",
+    "Cavity",
+    "ConnectorFace",
+    "MatingPair",
+    "FacePosition",
+    "FaceSheet",
+    "build_faces",
     "DifferentialPair",
     "Disconnect",
     "DisconnectPin",

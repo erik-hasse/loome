@@ -20,6 +20,7 @@ from .ports import HSDB, RS232, CanBus, Port
 
 if TYPE_CHECKING:
     from .buses import CanBusLine
+    from .connectors import MatingPair
     from .harness import Harness
 
 # ── disconnect pins ────────────────────────────────────────────────────────
@@ -101,9 +102,18 @@ class Disconnect:
                 if not val.signal_name:
                     val.signal_name = default_signal_name(attr_name)
 
-    def __init__(self, id: str, label: str = "", part_number: str = "", *, max_pins: int | None = None) -> None:
+    def __init__(
+        self,
+        id: str,
+        label: str = "",
+        part_number: str = "",
+        *,
+        max_pins: int | None = None,
+        mating: MatingPair | None = None,
+    ) -> None:
         if max_pins is not None and (type(max_pins) is not int or max_pins < 1):
             raise ValueError("max_pins must be a positive integer")
+        self.mating = mating
         self.max_pins = max_pins
         self.id = id
         self.label = label

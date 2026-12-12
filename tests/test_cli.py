@@ -641,3 +641,17 @@ def test_cli_trunks_and_dimensioned_bundle(repo_root, tmp_path):
     assert _run_cli("bundle", str(spec), "--name", "Main", "--sections", "-o", str(out)).returncode == 0
     assert "Trunk sections" in out.read_text()
     assert not spec.with_suffix(".wires.yaml").exists()
+
+
+def test_faces_cli_filters_and_protects_input(repo_root, tmp_path):
+    spec = tmp_path / "faces.py"
+    spec.write_text((repo_root / "examples/connector_faces.py").read_text())
+    out = tmp_path / "faces.svg"
+    result = _run_cli("faces", str(spec), "--name", "D1", "-o", str(out))
+    assert result.returncode == 0, result.stderr
+    assert "Panel plug" in out.read_text() and "Equipment" not in out.read_text()
+    report = json.loads(_run_cli("faces", str(spec), "--format", "json", "--name", "Remote.J1").stdout)
+    assert report["key"] == "up" and len(report["faces"]) == 1
+    assert _run_cli("faces", str(spec), "--name", "unknown").returncode != 0
+    assert _run_cli("faces", str(spec), "-o", str(spec)).returncode != 0
+    assert not spec.with_suffix(".wires.yaml").exists()

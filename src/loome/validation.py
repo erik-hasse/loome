@@ -10,6 +10,7 @@ from ._internal.endpoints import endpoint_description, segment_fingerprint
 from ._internal.source import SourceLocation
 from .bundles import resolve_route
 from .buses import _can_pin_pairs
+from .connectors import ConnectorFace
 from .model import CircuitBreaker, Connector, Fuse, GroundSymbol, Pin, ShieldDrainTerminal, SupplyTerminal, WireColor
 from .ports import RS232, Thermocouple
 from .protection import protected_net
@@ -41,6 +42,7 @@ def validate(harness: Harness, *, include_acknowledged: bool = False) -> list[Di
             for segment in graph.ambiguous_segments
         ),
         *_identity_diagnostics(harness, graph),
+        *_face_diagnostics(harness, graph),
         *_color_diagnostics(graph),
         *_protection_diagnostics(harness, graph),
         *_can_coverage_diagnostics(harness, include_acknowledged=include_acknowledged),
@@ -314,3 +316,44 @@ def _protection_diagnostics(harness: Harness, graph: ResolvedGraph) -> list[Diag
                 )
             )
     return issues
+
+
+def _face_diagnostics(harness: Harness, graph: ResolvedGraph) -> list[Diagnostic]:
+    """Check optional housing definitions after automatic drain allocation."""
+    diagnostics = []
+
+    def check(name, face, declared, active, sides=None):
+        slots = {str(c.number): c for c in face.cavities}
+        for key in sorted(declared):
+            problem = None
+            if key not in slots:
+                problem = "not present on face"
+            elif key in active:
+                if slots[key].reserved:
+                    problem = "reserved cavity is wired"
+                elif sides is not None and key not in sides:
+                    problem = "select A or B in first_sides"
+            if problem:
+                diagnostics.append(Diagnostic("connector-face", f"{name} cavity {key}: {problem}", "error"))
+
+    keys = set()
+    for component in harness.components:
+        for name, connector in component._connectors.items():
+            if not isinstance(connector.face, ConnectorFace):
+                continue
+            keys.add(f"{component.label}.{name}")
+            pins = [b for b in graph.pins if b.pin._connector is connector]
+            check(
+                f"{component.label}.{name}",
+                connector.face,
+                {str(b.pin.number) for b in pins},
+                {str(b.pin.number) for b in pins if graph.connections_for(b.effective)},
+            )
+    for disc in harness.disconnects:
+        if disc.mating and (disc.id in keys or sum(d.id == disc.id for d in harness.disconnects) > 1):
+            diagnostics.append(Diagnostic("connector-face", f"Ambiguous connector name {disc.id!r}", "error"))
+        if disc.mating is None:
+            continue
+        active = {str(k) for k, p in disc._pins.items() if p._segments or p._shield_group is not None}
+        check(disc.id, disc.mating.first, set(map(str, disc._pins)), active, disc.mating.first_sides)
+    return diagnostics

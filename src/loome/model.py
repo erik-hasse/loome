@@ -11,6 +11,7 @@ from ._internal.names import default_signal_name
 from ._internal.source import SourceLocation, connection_source
 
 if TYPE_CHECKING:
+    from .connectors import ConnectorFace
     from .disconnects import DisconnectPin
 
 # Also accepts a Pin instance — that pin becomes the drain connection point.
@@ -640,6 +641,7 @@ class WireBuilder:
 
 
 class Connector:
+    face: ConnectorFace | None = None
     _component_class: type | None = None
     _connector_name: str = ""
 

@@ -201,6 +201,56 @@ Each adjacent CAN pair crossing a disconnect has its own shield drain.
 | `--write-wire-ids` | off | Update `<spec>.wires.yaml` with generated wire IDs |
 | `--check-wire-ids` | off | Fail if generated wire IDs would update `<spec>.wires.yaml` |
 
+### Connector face diagrams
+
+```bash
+loome faces examples/connector_faces.py --name D1 -o pair.svg
+loome faces examples/connector_faces.py --name Panel.J1 --format json
+```
+
+The [fictional example](examples/connector_faces.py) shows a plug and receptacle with staggered
+positions, including an unused cavity and a reserved one. Omit `--name` to include all declared
+faces. Existing connectors without geometry are skipped. Use a disconnect ID or
+`component label.connector slot` to select one.
+
+![Key-up views of a fictional plug and receptacle](docs/connector-faces.svg)
+
+Define positions looking into the **mating face with the key up**. Relative coordinates
+increase to the right and down. Fractional coordinates allow offset rows or circular patterns.
+The wire-entry drawing mirrors the horizontal coordinates while keeping the key at the top.
+The outline and key are schematic. Loome uses the geometry you supply and does not verify it
+against a manufacturer's drawing.
+
+```python
+from loome import Cavity, ConnectorFace, Disconnect, MatingPair
+
+plug = ConnectorFace("Panel plug", (
+    Cavity(1, 0, 0),
+    Cavity(2, 1, 0),
+    Cavity(3, 0.5, 1, reserved=True),
+), part_number="DEMO-P3", contact="Socket")
+mate = plug.mate("Remote receptacle", part_number="DEMO-R3", contact="Pin")
+joint = Disconnect("D1", mating=MatingPair(plug, mate, first_sides={1: "A", 2: "B"}))
+```
+
+- `first_sides` identifies which physical run suffix belongs to the first housing at each
+  occupied cavity. In this example the plug receives side A at 1 and side B at 2. Include
+  drain cavities, including automatically allocated drains. Use the same side for all
+  conductors and the drain of a split cable.
+- `mate()` preserves cavity numbers and reserved positions and gives the second half its
+  own contact type. For mixed contacts set `Cavity(..., contact="...")` on each relevant
+  half. You can define the second face explicitly with matching mirrored coordinates.
+  The contact column describes hardware type, including the type accepted at an empty slot.
+- On an equipment `Connector` subclass, set `face = ConnectorFace(...)` using the equipment's
+  own mating view. A face must include every declared pin. Unwired positions default to
+  unused, and wiring a reserved cavity raises a validation error.
+- `build_faces(harness, name=None)` returns `FaceSheet` records with `FacePosition` entries.
+  JSON uses mating coordinates and separates printable `markings` from `notes` such as
+  `unmarked`. A tracking-only cable ID stays out of the drawing and the face JSON.
+- Changing an assigned disconnect half, housing part number or contact changes the revision
+  comparison and builder plan key. Legacy progress without housing assignments cannot be
+  migrated automatically for these pairs.
+
 ### What crosses each trunk section?
 
 ```bash

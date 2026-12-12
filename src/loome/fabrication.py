@@ -96,6 +96,9 @@ class CavityBinding:
     pin: int | str
     signal: str
     conductor: str
+    half: str = ""
+    part_number: str = ""
+    contact: str = ""
 
 
 @dataclass(frozen=True)
@@ -122,10 +125,13 @@ class FabricationPlan:
 
     def disconnect_pins(self, label: str) -> list[dict[str, str]]:
         """Stable physical pinout for revision comparison and builder progress."""
-        return [
-            dict(disconnect=c.disconnect, pin=str(c.pin), signal=c.signal, conductor=c.conductor)
-            for c in self.cavities.get(label, ())
-        ]
+        result = []
+        for c in self.cavities.get(label, ()):
+            pin = dict(disconnect=c.disconnect, pin=str(c.pin), signal=c.signal, conductor=c.conductor)
+            if c.half:
+                pin.update(half=c.half, part_number=c.part_number, contact=c.contact)
+            result.append(pin)
+        return result
 
     def labels_for_segment(self, segment: WireSegment) -> tuple[str, ...]:
         """Physical IDs in endpoint order. Local and synthetic CAN stubs have no direct run."""
@@ -586,7 +592,22 @@ def plan_fabrication(
                     from_label = _endpoint_label(seg.end_a)
                     to_label = _endpoint_label(seg.end_b)
             for physical_label in physical_labels:
-                cavities[physical_label].append(CavityBinding(disc.id, pin_num, pin.signal_name, conductor))
+                binding = CavityBinding(disc.id, pin_num, pin.signal_name, conductor)
+                if pair := disc.mating:
+                    side = identities[physical_label].side if physical_label in identities else ""
+                    first_side = pair.first_sides.get(str(pin_num))
+                    if not side or not first_side:
+                        raise ValueError(f"{disc.id} cavity {pin_num} needs a split run and an entry in first_sides")
+                    face = pair.first if side == first_side else pair.second
+                    slot = next(c for c in face.cavities if str(c.number) == str(pin_num))
+                    if slot.reserved:
+                        raise ValueError(f"{disc.id} cavity {pin_num} is reserved")
+                    binding = replace(
+                        binding, half=face.name, part_number=face.part_number, contact=slot.contact or face.contact
+                    )
+                    if any(c.half != binding.half for c in cavities[physical_label] if c.disconnect == disc.id):
+                        raise ValueError(f"{disc.id}: first_sides splits a cable across both halves")
+                cavities[physical_label].append(binding)
             rows.append(
                 DisconnectPinRow(
                     pin=str(pin_num),
