@@ -5,7 +5,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from ._internal.endpoints import endpoint_label
 from .exports import _cut_rows
+from .model import CircuitBreaker, Fuse, SupplyTerminal
 from .wire_ids import assign_wire_ids
 
 if TYPE_CHECKING:
@@ -38,4 +40,13 @@ def select_work(harness: Harness, *, bundle: str | None = None, runs=()) -> Work
         raise ValueError("Unknown physical run or outside selected bundle: " + ", ".join(sorted(missing)))
     if not cuts:
         raise ValueError("No physical runs selected. Use routes to check bundle attachments.")
+    # Decorate only the bench copy. Keep the installed endpoint labels stable.
+    for segment in plan.graph.segments:
+        labels = plan.labels_for_segment(segment)
+        if not labels:
+            continue
+        for endpoint, key, side in ((segment.end_a, labels[0], "from"), (segment.end_b, labels[-1], "to")):
+            if key in cuts and isinstance(endpoint, (Fuse, CircuitBreaker, SupplyTerminal)):
+                if cuts[key][side] == endpoint_label(endpoint):
+                    cuts[key][side] = endpoint_label(endpoint, harness)
     return WorkSelection(harness, plan, bundle, cuts)

@@ -72,7 +72,7 @@ def _junctions(work):
             if label in work.cuts:
                 ids.append(label)
         if ids:
-            name = endpoint_label(endpoint)
+            name = endpoint_label(endpoint, work.harness)
             if name != endpoint.id:
                 name += f" ({endpoint.id})"
             rows.append(_row(_tick(name), _e(name), _e(type(endpoint).__name__), _e(", ".join(ids))))

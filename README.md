@@ -407,7 +407,8 @@ bundle, including unmeasured paths. Repeat `--run` for exact tracking IDs, inclu
 suffix. A run outside the selected bundle is an error. Check `routes` for missing attachments.
 Use `--check-wire-ids` with a saved registry to catch drift before preparing work.
 
-**Worksheet.** The offline HTML shows cuts, markings, shared sections, terminations, junctions,
+**Worksheet.** Placed fuses and breakers include their block and position in the worksheet,
+checks and termination schedule. The offline HTML shows cuts, markings, shared sections, terminations, junctions,
 checks and available connector drawings. Full connector views can show surrounding runs for
 context. Pending lengths disable the cut checkbox. Tracking IDs remain visible for unmarked
 cables. Record results, values with units and notes, then use Print / PDF for a paper copy.

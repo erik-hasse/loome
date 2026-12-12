@@ -55,7 +55,7 @@ def _termination_rows(harness: Harness, *, plan=None, owner=None):
 
     def destination_label(endpoint) -> str:
         matches = plan.graph.instances_for(endpoint)
-        return endpoint_label(matches[0] if len(matches) == 1 else endpoint)
+        return endpoint_label(matches[0] if len(matches) == 1 else endpoint, harness)
 
     for component, connector, pin, effective in plan.graph.pins:
         if owner is not None and pin._connector is not owner:

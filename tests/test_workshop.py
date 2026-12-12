@@ -86,3 +86,16 @@ def test_installed_markings_and_cable_checks(repo_root, variant):
     assert {
         c.signal: c.end.split()[-1] for c in checks if "Right Wing Root" in c.end and c.signal.startswith("CAN ")
     } == {"CAN high": "6", "CAN low": "7"}
+
+
+def test_axis_dual_feeds(repo_root):
+    spec = repo_root / "examples/n14ev_axis/avionics_harness.py"
+    h = load_spec(spec)
+    assign_wire_ids(h, spec, persist=False, check=True)
+    work = select_work(h, runs=["AD22R07B", "AD22R08B"])
+    checks = build_checks(work, isolation=False)
+    page = render_worksheet(work)
+    for run, block, cavity in [("AD22R07B", "Left Dual:GMU11", 5), ("AD22R08B", "Right Dual:GMU11", 6)]:
+        assert block in work.cuts[run]["to"]
+        assert block in page
+        assert any(block in c.start and c.end.endswith(f"cavity {cavity}") for c in checks if c.runs == (run,))

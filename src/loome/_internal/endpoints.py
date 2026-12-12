@@ -13,13 +13,14 @@ from ..model import (
     Pin,
     ShieldDrainTerminal,
     SpliceNode,
+    SupplyTerminal,
     Terminal,
     WireEndpoint,
     WireSegment,
 )
 
 if TYPE_CHECKING:
-    from ..harness import ResolvedGraph
+    from ..harness import Harness, ResolvedGraph
 
 
 class ActiveWiring:
@@ -71,7 +72,7 @@ def pin_label(pin: Pin) -> str:
     return f"{owner}.{conn}.{sig}" if conn else f"{owner}.{sig}"
 
 
-def endpoint_label(endpoint: object) -> str:
+def endpoint_label(endpoint: object, harness: Harness | None = None) -> str:
     """Human label for BOM rows, schedules, and diagnostics."""
 
     if isinstance(endpoint, Pin):
@@ -79,7 +80,12 @@ def endpoint_label(endpoint: object) -> str:
     if isinstance(endpoint, SpliceNode):
         return endpoint.label or endpoint.id
     if isinstance(endpoint, Terminal):
-        return endpoint.display_name()
+        name = endpoint.display_name()
+        device = endpoint.device if isinstance(endpoint, SupplyTerminal) else endpoint
+        if harness is not None and isinstance(device, (Fuse, CircuitBreaker)):
+            if location := harness.location_for(device):
+                return f"{name} [{location}]"
+        return name
     return repr(endpoint)
 
 

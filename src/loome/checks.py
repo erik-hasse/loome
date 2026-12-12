@@ -29,9 +29,9 @@ class Check:
     notes: str = ""
 
 
-def _pin_name(pin):
+def _pin_name(pin, harness=None):
     if isinstance(pin, (Terminal, SpliceNode)):
-        name = endpoint_label(pin)
+        name = endpoint_label(pin, harness)
         return name if name == pin.id else f"{name} ({pin.id})"
     return ".".join(filter(None, (pin_owner_label(pin), pin_connector_name(pin)))) + f" · pin {pin.number}"
 
@@ -79,7 +79,7 @@ def build_checks(work: WorkSelection, *, isolation: bool = True) -> list[Check]:
             ends = (a, b) if len(labels) == 1 else (a,) if index == 0 else (b,)
             for endpoint in ends:
                 register(endpoint, label)
-            names = list(map(_pin_name, ends))
+            names = [_pin_name(e, work.harness) for e in ends]
             if len(labels) > 1:
                 binding = next(
                     c
