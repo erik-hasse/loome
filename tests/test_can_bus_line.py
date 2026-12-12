@@ -1,7 +1,8 @@
 from __future__ import annotations
 
-from loome import Bundle, CanBus, CanBusLine, Harness
+from loome import Bundle, CanBus, CanBusLine, Harness, assign_wire_ids
 from loome.model import Component, Connector
+from loome.renderers.can import can_row
 
 
 class _Node(Component):
@@ -84,3 +85,41 @@ def test_warns_if_can_capable_connector_not_in_bus():
     assert any("CAN-capable" in w and "C.J1" in w for w in warnings)
     assert not any("A.J1" in w and "CAN-capable" in w for w in warnings)
     assert not any("B.J1" in w and "CAN-capable" in w for w in warnings)
+
+
+def test_can_row_uses_bound_port_and_neighbor_length_instead_of_display_name():
+    class Device(Component):
+        class J(Connector):
+            network = CanBus(3, 4)
+
+    a, b, c = (Device(label) for label in "ABC")
+    bus = CanBusLine("CAN", [a.J, b.J, c.J])
+    route = Bundle("trunk")
+    first = route.breakout("first")
+    second = route.breakout("second", after=first, length=5)
+    third = route.breakout("third", after=second, length=15)
+    for node, tap in zip((a, b, c), (first, second, third), strict=True):
+        tap.attach(node.J, leg_length=1)
+    b.J.network_high.signal_name = "H"
+    b.J.network_low.signal_name = "L"
+    harness = Harness("Custom CAN")
+    harness.autodetect(locals())
+    assign_wire_ids(harness, None)
+    previous = can_row(b.J.network_high, harness)
+    following = can_row(b.J.network_low, harness)
+    assert previous.target is a.J.network_low
+    assert following.target is c.J.network_high
+    assert (previous.length, following.length) == (7, 17)
+    assert previous.cable_id != following.cable_id
+
+
+def test_can_notes_are_instance_local():
+    a, b = _Node("A"), _Node("B")
+    a.J1.can.note("First note")
+    a.J1.can.note("Updated")
+    h = Harness("Isolated")
+    h.autodetect(locals())
+    graph = h.resolve()
+    assert [s.notes for s in graph.connections_for(a.J1.can_low)] == ["Updated"]
+    assert [s.notes for s in graph.connections_for(b.J1.can_low)] == [""]
+    assert _Node.J1.can._seg_low.notes == ""
