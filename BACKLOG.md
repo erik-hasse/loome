@@ -7,6 +7,18 @@ Immediate priorities. Check the working tree and recent commits for partial work
 with each completed change, including remaining scope and the tests that demonstrate completion.
 Keep installed N14EV constraints in [AGENTS.md](AGENTS.md) in force across every milestone.
 
+## Phase status
+
+This map reconstructs the review milestones from the work history. The original phase boundaries
+were not recorded. Finish the correctness pass before evaluating additional features.
+
+1. **Foundation — delivered.** Resolved wiring, fabrication plan, registry safety, installed wing
+   fixtures and scoped spec loading. See `61d15db` and the completed review work below.
+2. **Architecture and correctness — active.** Close the issues under Immediate priorities and run
+   the suite, pre-commit, installed-wing checks and both example registry checks before pausing.
+3. **Additional features — paused for review.** Reports, builder progress, stable identities and
+   cut allowances have already landed. Defer new output formats, symbols, importers and UI work.
+
 ## Completed review work
 
 - [x] Introduce the resolved connectivity graph and shared fabrication plan. Cover overrides,
@@ -23,9 +35,12 @@ Keep installed N14EV constraints in [AGENTS.md](AGENTS.md) in force across every
 
 ## Immediate priorities
 
-- [ ] **Protection boundaries** — see Power distribution below. Define explicit supply-side connections
-  before adding multiple-feed diagnostics. Test shared supply buses and reversed connection order.
-- [ ] **Diagnostic locations** — capture spec source file and line number for connection errors.
+- [ ] Verify class wiring expansion and ambiguous ownership across registry, fabrication, drawing and terminations.
+- [ ] Verify independent CAN hops through one disconnect and multi-destination shield identities.
+- [ ] Route layout, colors and reports through effective connections, including instance overrides.
+- [ ] Verify command output safety, failed command side effects and registry persistence.
+- [x] Separate supply and protected nets, detect multiple feeds and bypasses. See `test_protection.py`.
+- [x] Locate spec errors, unsupported colors and duplicate wire fingerprints. See `test_cli.py`.
 - [x] Validate unsupported wire colors, CAN membership, routes and termination placement.
   See `test_semantic_validation.py`.
 - [x] Both N14EV variants validate with connector-specific acknowledgments. Routing is still incomplete.
@@ -152,9 +167,8 @@ Keep installed N14EV constraints in [AGENTS.md](AGENTS.md) in force across every
 
 ## Further review items
 
-- [ ] **Power distribution** — model supply and protected sides explicitly. Keep fuse tracing out of
-  upstream buses and neighboring branches. Report ambiguous feeds instead of choosing by traversal order.
-- [ ] **Net queries** — expose net membership, paths and protected loads from the resolved graph.
+- [x] Separate power distribution from schedule formatting. See `protection.py` and `test_protection.py`.
+- [x] Query net membership and paths, with optional excluded wires and traversal boundaries. See `test_net_queries.py`.
 - [ ] **Incomplete data** — distinguish unknown, intentionally omitted, invalid and inapplicable values.
 - [ ] **Connector mating** — model mating halves, cavities, contacts, orientation and unused positions.
 - [ ] **Component provenance** — record source document, revision, page and verification status for pinouts.
