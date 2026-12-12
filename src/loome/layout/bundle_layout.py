@@ -102,6 +102,7 @@ def _describe_attachment_target(attachment: Attachment) -> str:
 def _pin_schedule_rows(
     attachment: Attachment,
     harness: Harness,
+    active_ids: set[int] | None = None,
 ) -> list[PinScheduleRow]:
     """List only wires that actually traverse this attachment out into the bundle.
 
@@ -133,7 +134,7 @@ def _pin_schedule_rows(
                 segs = list(cls_pin._connections)
 
         for seg in segs:
-            if id(seg) in seen_segs:
+            if id(seg) in seen_segs or (active_ids is not None and id(seg) not in active_ids):
                 continue
             seen_segs.add(id(seg))
             length = harness.resolved_length(seg)
@@ -146,7 +147,7 @@ def _pin_schedule_rows(
 
     if isinstance(target, (Terminal, SpliceNode)):
         for seg in getattr(target, "_connections", []):
-            if id(seg) in seen_segs:
+            if id(seg) in seen_segs or (active_ids is not None and id(seg) not in active_ids):
                 continue
             seen_segs.add(id(seg))
             length = harness.resolved_length(seg)
@@ -211,26 +212,28 @@ def _format_length(length: float | None, unit: str) -> str:
     return f"{length:g} {unit}"
 
 
-def _bk_stack_height(bk: Breakout, harness: Harness) -> float:
+def _bk_stack_height(bk: Breakout, harness: Harness, active_ids: set[int]) -> float:
     """Total pixel height of a breakout's attachment stack (including leg + gaps)."""
     h = LEG_SEGMENT_LEN
     for att in bk.attachments:
-        rows = _pin_schedule_rows(att, harness)
+        rows = _pin_schedule_rows(att, harness, active_ids)
         body_h = max(ATTACHMENT_PIN_ROW_H, len(rows) * ATTACHMENT_PIN_ROW_H)
         h += ATTACHMENT_HEADER_H + body_h + 6 + ATTACHMENT_BOX_GAP
     return h
 
 
-def _subtree_span_y(bundle: Bundle, bk: Breakout, direction: int, harness: Harness) -> float:
+def _subtree_span_y(bundle: Bundle, bk: Breakout, direction: int, harness: Harness, active_ids: set[int]) -> float:
     """How far from this breakout the subtree extends in the given (+/-) direction.
 
     Ignores horizontal spread; only measures vertical reach for branch placement.
     """
-    own = _bk_stack_height(bk, harness)
+    own = _bk_stack_height(bk, harness, active_ids)
     kids = _children_of(bundle, bk)
     child_reach = 0.0
     for kid in kids:
-        child_reach = max(child_reach, MIN_BRANCH_OFFSET_Y + _subtree_span_y(bundle, kid, direction, harness))
+        child_reach = max(
+            child_reach, MIN_BRANCH_OFFSET_Y + _subtree_span_y(bundle, kid, direction, harness, active_ids)
+        )
     return own + child_reach
 
 
@@ -260,6 +263,7 @@ def layout_bundle(bundle: Bundle, harness: Harness) -> BundleLayout:
             nodes={},
         )
 
+    active_ids = {id(seg) for seg in harness.segments()}
     trunk_chain = _trunk_path(bundle)
     trunk_ids = {id(bk) for bk in trunk_chain}
 
@@ -289,14 +293,14 @@ def layout_bundle(bundle: Bundle, harness: Harness) -> BundleLayout:
     max_above = 0.0
     for bk in trunk_chain:
         if trunk_directions[id(bk)] == -1:
-            max_above = max(max_above, _bk_stack_height(bk, harness))
+            max_above = max(max_above, _bk_stack_height(bk, harness, active_ids))
         i = trunk_chain.index(bk)
         branch_dir = -1 if i % 2 == 0 else 1
         for kid in _children_of(bundle, bk):
             if id(kid) in trunk_ids:
                 continue
             if branch_dir == -1:
-                max_above = max(max_above, MIN_BRANCH_OFFSET_Y + _subtree_span_y(bundle, kid, -1, harness))
+                max_above = max(max_above, MIN_BRANCH_OFFSET_Y + _subtree_span_y(bundle, kid, -1, harness, active_ids))
 
     trunk_y = MARGIN + max_above + 16
 
@@ -325,7 +329,7 @@ def layout_bundle(bundle: Bundle, harness: Harness) -> BundleLayout:
             return
         parent_node = nodes[id(parent)]
         parent_stack_same_side = (
-            _bk_stack_height(parent, harness) if trunk_directions.get(id(parent)) == direction else 0
+            _bk_stack_height(parent, harness, active_ids) if trunk_directions.get(id(parent)) == direction else 0
         )
         base_offset = max(
             MIN_BRANCH_OFFSET_Y,
@@ -377,7 +381,7 @@ def layout_bundle(bundle: Bundle, harness: Harness) -> BundleLayout:
         prev_box_y1: float | None = None
         prev_box_y2: float | None = None
         for att in bk.attachments:
-            rows = _pin_schedule_rows(att, harness)
+            rows = _pin_schedule_rows(att, harness, active_ids)
             header_h = ATTACHMENT_HEADER_H
             body_h = max(ATTACHMENT_PIN_ROW_H, len(rows) * ATTACHMENT_PIN_ROW_H)
             box_h = header_h + body_h + 6

@@ -1,0 +1,202 @@
+{
+  "pins": {
+    "Left Wing Root": {
+      "1": "LGHT22SH01",
+      "2": "LGHT22SH01",
+      "3": "LGHT22SH01",
+      "4": "LGHT20R13",
+      "5": "AD22W18",
+      "6": "AD22SH20",
+      "7": "AD22SH20",
+      "8": "AD22SH20",
+      "9": "EIS22SH20",
+      "10": "LGHT22SH01",
+      "11": "AD22SH20",
+      "12": "EIS22SH20"
+    },
+    "Left Wing Handshake": {
+      "1": "LGHT14R09",
+      "2": "AD14R16",
+      "3": "AD14B17"
+    },
+    "Right Wing Handshake": {
+      "1": "LGHT14R10"
+    },
+    "Right Wing Root A": {
+      "1": "FCTL22W06",
+      "2": "FCTL22W07",
+      "3": "AP22R02",
+      "4": "AP22B01",
+      "5": "AD22R07",
+      "6": "AD22R08",
+      "7": "AD22B09",
+      "8": "LGHT22SH02",
+      "9": "LGHT22SH02",
+      "10": "LGHT22SH02",
+      "11": "LGHT20R14",
+      "12": "LGHT22SH02"
+    },
+    "Right Wing Root B": {
+      "1": "AP22W03",
+      "2": "FCTL22SH10",
+      "3": "FCTL22SH10",
+      "4": "FCTL22SH10",
+      "5": "FCTL22SH10",
+      "6": "CAN22SH02",
+      "7": "CAN22SH02",
+      "8": "EIS22SH21",
+      "9": "CAN22SH02",
+      "10": "EIS22SH21"
+    }
+  },
+  "labels": {
+    "AD14B17": "GAP 26-20 - Regulated Pitot Heat[Blk] <-> GroundSymbol[GND]",
+    "AD14R16": "GAP 26-20 - Regulated Pitot Heat[Red] <-> Pitot Heat[2]",
+    "AD22B09": "GMU 11 - Magnetometer[J111.9] <-> GroundSymbol[GND]",
+    "AD22R07": "Fuse[GMU11] <-> GMU 11 - Magnetometer[J111.7]",
+    "AD22R08": "Fuse[GMU11] <-> GMU 11 - Magnetometer[J111.8]",
+    "AD22SH20": "shield:GSU 25C - Air Data[J252.1] <-> GTP 59 - OAT Probe[WHT]|GSU 25C - Air Data[J252.2] <-> GTP 59 - OAT Probe[BLU]|GSU 25C - Air Data[J252.3] <-> GTP 59 - OAT Probe[ORN]",
+    "AD22W18": "GAP 26-20 - Regulated Pitot Heat[Blu] <-> GEA24B - Engine Indication[J244.43]",
+    "AP22B01": "GSA 28 - Roll Servo[J281.9] <-> GroundSymbol[GND]",
+    "AP22R02": "Fuse[GSA28_roll] <-> GSA 28 - Roll Servo[J281.10]",
+    "AP22W03": "GSA 28 - Roll Servo[J281.15] <-> GSA 28 - Yaw Servo[J281.15]",
+    "CAN22SH01": "canbus:CAN Bus:GMU 11 - Magnetometer->GSA 28 - Roll Servo",
+    "CAN22SH02": "canbus:CAN Bus:GSA 28 - Roll Servo->GDU 116B - MFD",
+    "EIS22SH20": "shield:GEA24B - Engine Indication[J244.6] <-> Left Fuel Quantity[1]",
+    "EIS22SH21": "shield:GEA24B - Engine Indication[J244.9] <-> Right Fuel Quantity[1]",
+    "FCTL22SH01": "shield:GSA 28 - Roll Servo[J281.13] <-> Roll Trim[Wh]|GSA 28 - Roll Servo[J281.14] <-> Roll Trim[Gy]",
+    "FCTL22SH10": "shield:GEA24B - Engine Indication[J244.21] <-> Roll Trim[Or]|GEA24B - Engine Indication[J244.22] <-> Roll Trim[Gr]|GEA24B - Engine Indication[J244.23] <-> Roll Trim[Bl]",
+    "FCTL22W06": "GAD 27 - Flap & Light Controller[J272.9] <-> GSA 28 - Roll Servo[J281.11]",
+    "FCTL22W07": "GAD 27 - Flap & Light Controller[J272.10] <-> GSA 28 - Roll Servo[J281.12]",
+    "LGHT14B18": "GroundSymbol[GND] <-> Left 7 Stars[GND]",
+    "LGHT14B19": "GroundSymbol[GND] <-> Right 7 Stars[GND]",
+    "LGHT14R09": "GAD 27 - Flap & Light Controller[TB273.9] <-> Left 7 Stars[LND]",
+    "LGHT14R10": "GAD 27 - Flap & Light Controller[TB273.10] <-> Right 7 Stars[LND]",
+    "LGHT20R13": "Landing Lights[6] <-> Left 7 Stars[TXI]",
+    "LGHT20R14": "Landing Lights[6] <-> Right 7 Stars[TXI]",
+    "LGHT22SH01": "shield:FlyLeds Essentials Controller[11] <-> Left Position & Strobe[S+]|FlyLeds Essentials Controller[3] <-> Left Position & Strobe[S-]|FlyLeds Essentials Controller[4] <-> Left Position & Strobe[P+]",
+    "LGHT22SH02": "shield:FlyLeds Essentials Controller[12] <-> Right Position & Strobe[S+]|FlyLeds Essentials Controller[13] <-> Right Position & Strobe[P+]|FlyLeds Essentials Controller[6] <-> Right Position & Strobe[S-]"
+  },
+  "sides": {
+    "AD22B09A": [
+      "GMU 11 - Magnetometer.J111.Ground",
+      "Right Wing Root A:7"
+    ],
+    "AD22B09B": [
+      "Right Wing Root A:7",
+      "GND"
+    ],
+    "AP22B01A": [
+      "GSA 28 - Roll Servo.J281.Ground",
+      "Right Wing Root A:4"
+    ],
+    "AP22B01B": [
+      "Right Wing Root A:4",
+      "GND"
+    ],
+    "AD22R07A": [
+      "GMU 11 - Magnetometer.J111.Aircraft Power 1",
+      "Right Wing Root A:5"
+    ],
+    "AD22R07B": [
+      "Right Wing Root A:5",
+      "GMU11 2A"
+    ],
+    "AD22R08A": [
+      "GMU 11 - Magnetometer.J111.Aircraft Power 2",
+      "Right Wing Root A:6"
+    ],
+    "AD22R08B": [
+      "Right Wing Root A:6",
+      "GMU11 2A"
+    ],
+    "AP22R02A": [
+      "GSA 28 - Roll Servo.J281.Power",
+      "Right Wing Root A:3"
+    ],
+    "AP22R02B": [
+      "Right Wing Root A:3",
+      "GSA28_roll 5A"
+    ],
+    "AD22W18A": [
+      "GEA24B - Engine Indication.J244.Discrete In 4",
+      "Left Wing Root:5"
+    ],
+    "AD22W18B": [
+      "Left Wing Root:5",
+      "GAP 26-20 - Regulated Pitot Heat.Signal"
+    ],
+    "AP22W03A": [
+      "GSA 28 - Yaw Servo.J281.Disconnect",
+      "Right Wing Root B:1"
+    ],
+    "AP22W03B": [
+      "Right Wing Root B:1",
+      "GSA 28 - Roll Servo.J281.Disconnect"
+    ],
+    "FCTL22W06A": [
+      "GSA 28 - Roll Servo.J281.Trim In 1",
+      "Right Wing Root A:1"
+    ],
+    "FCTL22W06B": [
+      "Right Wing Root A:1",
+      "GAD 27 - Flap & Light Controller.J272.Roll Trim Out 1"
+    ],
+    "FCTL22W07A": [
+      "GSA 28 - Roll Servo.J281.Trim In 2",
+      "Right Wing Root A:2"
+    ],
+    "FCTL22W07B": [
+      "Right Wing Root A:2",
+      "GAD 27 - Flap & Light Controller.J272.Roll Trim Out 2"
+    ],
+    "LGHT20R13A": [
+      "Landing Lights.NO1",
+      "Left Wing Root:4"
+    ],
+    "LGHT20R13B": [
+      "Left Wing Root:4",
+      "Left 7 Stars.Taxi"
+    ],
+    "LGHT20R14A": [
+      "Landing Lights.NO1",
+      "Right Wing Root A:11"
+    ],
+    "LGHT20R14B": [
+      "Right Wing Root A:11",
+      "Right 7 Stars.Taxi"
+    ],
+    "AD14B17A": [
+      "GAP 26-20 - Regulated Pitot Heat.Ground",
+      "Left Wing Handshake:3"
+    ],
+    "AD14B17B": [
+      "Left Wing Handshake:3",
+      "GND"
+    ],
+    "AD14R16A": [
+      "Pitot Heat.NO",
+      "Left Wing Handshake:2"
+    ],
+    "AD14R16B": [
+      "Left Wing Handshake:2",
+      "GAP 26-20 - Regulated Pitot Heat.Power"
+    ],
+    "LGHT14R09A": [
+      "GAD 27 - Flap & Light Controller.TB273.Light 1 Output",
+      "Left Wing Handshake:1"
+    ],
+    "LGHT14R09B": [
+      "Left Wing Handshake:1",
+      "Left 7 Stars.Landing"
+    ],
+    "LGHT14R10A": [
+      "GAD 27 - Flap & Light Controller.TB273.Light 2 Output",
+      "Right Wing Handshake:1"
+    ],
+    "LGHT14R10B": [
+      "Right Wing Handshake:1",
+      "Right 7 Stars.Landing"
+    ]
+  }
+}

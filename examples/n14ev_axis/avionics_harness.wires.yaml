@@ -1,91 +1,838 @@
 version: 1
 wires:
-- id: "AD14B17"
-  fingerprint: "GAP 26-20 - Regulated Pitot Heat[Blk] <-> GroundSymbol[GND]"
-  system: "AD"
-  kind: "segment"
-- id: "AD14R16"
-  fingerprint: "GAP 26-20 - Regulated Pitot Heat[Red] <-> Pitot Heat[2]"
-  system: "AD"
-  kind: "segment"
-- id: "AD22B09"
-  fingerprint: "GMU 11 - Magnetometer[J111.9] <-> GroundSymbol[GND]"
-  system: "AD"
-  kind: "segment"
-- id: "AD22R07"
-  fingerprint: "Fuse[GMU11] <-> GMU 11 - Magnetometer[J111.7]"
-  system: "AD"
-  kind: "segment"
-- id: "AD22R08"
-  fingerprint: "Fuse[GMU11] <-> GMU 11 - Magnetometer[J111.8]"
-  system: "AD"
-  kind: "segment"
-- id: "AD22SH20"
-  fingerprint: "shield:GSU 25 - Air Data[J252.1] <-> GTP 59 - OAT Probe[WHT]|GSU 25 - Air Data[J252.2] <-> GTP 59 - OAT Probe[BLU]|GSU 25 - Air Data[J252.3] <-> GTP 59 - OAT Probe[ORN]"
-  system: "AD"
-  kind: "shield"
-- id: "AD22W18"
-  fingerprint: "GAP 26-20 - Regulated Pitot Heat[Blu] <-> GEA24 - Engine Indication[J244.43]"
-  system: "AD"
-  kind: "segment"
-- id: "AP22B01"
-  fingerprint: "GSA 28 - Roll Servo[J281.9] <-> GroundSymbol[GND]"
-  system: "AP"
-  kind: "segment"
-- id: "AP22R02"
-  fingerprint: "Fuse[GSA28_roll] <-> GSA 28 - Roll Servo[J281.10]"
-  system: "AP"
-  kind: "segment"
-- id: "AP22W03"
-  fingerprint: "GSA 28 - Roll Servo[J281.15] <-> GSA 28 - Yaw Servo[J281.15]"
-  system: "AP"
-  kind: "segment"
-- id: "CAN22SH01"
-  fingerprint: "canbus:CAN Bus:GMU 11 - Magnetometer->GSA 28 - Roll Servo"
-  system: "CAN"
-  kind: "canbus"
-- id: "FCTL22SH01"
-  fingerprint: "shield:GSA 28 - Roll Servo[J281.13] <-> Roll Trim[Wh]|GSA 28 - Roll Servo[J281.14] <-> Roll Trim[Gy]"
-  system: "FCTL"
-  kind: "shield"
-- id: "FCTL22W06"
-  fingerprint: "GAD 27 - Flap & Light Controller[J272.9] <-> GSA 28 - Roll Servo[J281.11]"
-  system: "FCTL"
-  kind: "segment"
-- id: "FCTL22W07"
-  fingerprint: "GAD 27 - Flap & Light Controller[J272.10] <-> GSA 28 - Roll Servo[J281.12]"
-  system: "FCTL"
-  kind: "segment"
-- id: "LGHT14B18"
-  fingerprint: "GroundSymbol[GND] <-> Left 7 Stars[Left Wing GND]"
-  system: "LGHT"
-  kind: "segment"
-- id: "LGHT14B19"
-  fingerprint: "GroundSymbol[GND] <-> Right 7 Stars[Right Wing GND]"
-  system: "LGHT"
-  kind: "segment"
-- id: "LGHT14R09"
-  fingerprint: "GAD 27 - Flap & Light Controller[TB273.9] <-> Left 7 Stars[LND]"
-  system: "LGHT"
-  kind: "segment"
-- id: "LGHT14R10"
-  fingerprint: "GAD 27 - Flap & Light Controller[TB273.10] <-> Right 7 Stars[LND]"
-  system: "LGHT"
-  kind: "segment"
-- id: "LGHT20R13"
-  fingerprint: "Landing Lights[6] <-> Left 7 Stars[TXI]"
-  system: "LGHT"
-  kind: "segment"
-- id: "LGHT20R14"
-  fingerprint: "Landing Lights[6] <-> Right 7 Stars[TXI]"
-  system: "LGHT"
-  kind: "segment"
-- id: "LGHT22SH01"
-  fingerprint: "shield:FlyLeds Essentials Controller[11] <-> Left Position & Strobe[S+]|FlyLeds Essentials Controller[3] <-> Left Position & Strobe[S-]|FlyLeds Essentials Controller[4] <-> Left Position & Strobe[P+]"
-  system: "LGHT"
-  kind: "shield"
-- id: "LGHT22SH02"
-  fingerprint: "shield:FlyLeds Essentials Controller[12] <-> Right Position & Strobe[S+]|FlyLeds Essentials Controller[13] <-> Right Position & Strobe[P+]|FlyLeds Essentials Controller[6] <-> Right Position & Strobe[S-]"
-  system: "LGHT"
-  kind: "shield"
+- id: AD14B17
+  fingerprint: GAP 26-20 - Regulated Pitot Heat[Blk] <-> GroundSymbol[GND]
+  system: AD
+  kind: segment
+- id: AD14R16
+  fingerprint: GAP 26-20 - Regulated Pitot Heat[Red] <-> Pitot Heat[2]
+  system: AD
+  kind: segment
+- id: AD14R27
+  fingerprint: Fuse[pitot_heat] <-> Pitot Heat[1]
+  system: AD
+  kind: segment
+- id: AD22B09
+  fingerprint: GMU 11 - Magnetometer[J111.9] <-> GroundSymbol[GND]
+  system: AD
+  kind: segment
+- id: AD22B25
+  fingerprint: GSU 25C - Air Data[J251.6] <-> GroundSymbol[GND]
+  system: AD
+  kind: segment
+- id: AD22R07
+  fingerprint: Fuse[GMU11] <-> GMU 11 - Magnetometer[J111.7]
+  system: AD
+  kind: segment
+- id: AD22R08
+  fingerprint: Fuse[GMU11] <-> GMU 11 - Magnetometer[J111.8]
+  system: AD
+  kind: segment
+- id: AD22R23
+  fingerprint: Fuse[GSU25] <-> GSU 25C - Air Data[J251.7]
+  system: AD
+  kind: segment
+- id: AD22R24
+  fingerprint: Fuse[GSU25] <-> GSU 25C - Air Data[J251.8]
+  system: AD
+  kind: segment
+- id: AD22SH20
+  fingerprint: shield:GSU 25C - Air Data[J252.1] <-> GTP 59 - OAT Probe[WHT]|GSU 25C
+    - Air Data[J252.2] <-> GTP 59 - OAT Probe[BLU]|GSU 25C - Air Data[J252.3] <->
+    GTP 59 - OAT Probe[ORN]
+  system: AD
+  kind: shield
+- id: AD22SH21
+  fingerprint: shield:GDU 116NC - PFD, Nav/Com[J1012.13] <-> GSU 25C - Air Data[J251.4]|GDU
+    116NC - PFD, Nav/Com[J1012.29] <-> GSU 25C - Air Data[J251.5]|GDU 116NC - PFD,
+    Nav/Com[J1012.36] <-> GSU 25C - Air Data[J251.9]
+  system: AD
+  kind: shield
+- id: AD22W18
+  fingerprint: GAP 26-20 - Regulated Pitot Heat[Blu] <-> GEA24B - Engine Indication[J244.43]
+  system: AD
+  kind: segment
+- id: ADSB22B04
+  fingerprint: GTX 45R - Transponder[P3251.20] <-> GroundSymbol[GND]
+  system: ADSB
+  kind: segment
+- id: ADSB22R05
+  fingerprint: Fuse[GTX45R] <-> GTX 45R - Transponder[P3251.21]
+  system: ADSB
+  kind: segment
+- id: ADSB22R06
+  fingerprint: Fuse[GTX45R] <-> GTX 45R - Transponder[P3251.61]
+  system: ADSB
+  kind: segment
+- id: ADSB22SH01
+  fingerprint: shield:GSU 25C - Air Data[J252.10] <-> GTX 45R - Transponder[P3251.9]|GSU
+    25C - Air Data[J252.11] <-> GTX 45R - Transponder[P3251.52]|GSU 25C - Air Data[J252.9]
+    <-> GTX 45R - Transponder[P3251.31]
+  system: ADSB
+  kind: shield
+- id: ADSB22SH02
+  fingerprint: shield:GTX 45R - Transponder[P3251.24] <-> GTX45R USB Config[WHT]|GTX
+    45R - Transponder[P3251.2] <-> GTX45R USB Config[GRN]|GTX 45R - Transponder[P3251.44]
+    <-> GTX45R USB Config[RED]|GTX 45R - Transponder[P3251.45] <-> GTX45R USB Config[BLK]
+  system: ADSB
+  kind: shield
+- id: ADSB22SH03
+  fingerprint: shield:GDU 116NC - PFD, Nav/Com[J1012.4] <-> GTX 45R - Transponder[P3252.2]|GDU
+    116NC - PFD, Nav/Com[J1012.5] <-> GTX 45R - Transponder[P3252.7]|GDU 116NC - PFD,
+    Nav/Com[J1012.6] <-> GTX 45R - Transponder[P3252.1]|GDU 116NC - PFD, Nav/Com[J1012.7]
+    <-> GTX 45R - Transponder[P3252.6]
+  system: ADSB
+  kind: shield
+- id: AP22B01
+  fingerprint: GSA 28 - Roll Servo[J281.9] <-> GroundSymbol[GND]
+  system: AP
+  kind: segment
+- id: AP22B07
+  fingerprint: GMC 507 - AP Controller[J7001.15] <-> GroundSymbol[GND]
+  system: AP
+  kind: segment
+- id: AP22B08
+  fingerprint: GSA 28 - Pitch Servo[J281.9] <-> GroundSymbol[GND]
+  system: AP
+  kind: segment
+- id: AP22B12
+  fingerprint: GroundSymbol[GND] <-> TO/GA[1]
+  system: AP
+  kind: segment
+- id: AP22B13
+  fingerprint: GSA 28 - Yaw Servo[J281.9] <-> GroundSymbol[GND]
+  system: AP
+  kind: segment
+- id: AP22R02
+  fingerprint: Fuse[GSA28_roll] <-> GSA 28 - Roll Servo[J281.10]
+  system: AP
+  kind: segment
+- id: AP22R04
+  fingerprint: Fuse[GMC507] <-> GMC 507 - AP Controller[J7001.7]
+  system: AP
+  kind: segment
+- id: AP22R05
+  fingerprint: Fuse[GMC507] <-> GMC 507 - AP Controller[J7001.9]
+  system: AP
+  kind: segment
+- id: AP22R09
+  fingerprint: Fuse[GSA28_pitch] <-> GSA 28 - Pitch Servo[J281.10]
+  system: AP
+  kind: segment
+- id: AP22R14
+  fingerprint: Fuse[GSA28_yaw] <-> GSA 28 - Yaw Servo[J281.10]
+  system: AP
+  kind: segment
+- id: AP22W03
+  fingerprint: GSA 28 - Roll Servo[J281.15] <-> GSA 28 - Yaw Servo[J281.15]
+  system: AP
+  kind: segment
+- id: AP22W06
+  fingerprint: GMC 507 - AP Controller[J7001.10] <-> TO/GA[2]
+  system: AP
+  kind: segment
+- id: AP22W10
+  fingerprint: Copilot Stick[1] <-> GSA 28 - Pitch Servo[J281.15]
+  system: AP
+  kind: segment
+- id: AP22W11
+  fingerprint: GSA 28 - Pitch Servo[J281.15] <-> GSA 28 - Yaw Servo[J281.15]
+  system: AP
+  kind: segment
+- id: AP22W15
+  fingerprint: Copilot Stick[1] <-> Pilot Stick[1]
+  system: AP
+  kind: segment
+- id: AUD22B08
+  fingerprint: GDL 51R - Sirius XM[9] <-> GroundSymbol[GND]
+  system: AUD
+  kind: segment
+- id: AUD22R09
+  fingerprint: Fuse[GDL51R] <-> GDL 51R - Sirius XM[10]
+  system: AUD
+  kind: segment
+- id: AUD22R10
+  fingerprint: Fuse[LEMO_pilot] <-> Pilot Lemo[1]
+  system: AUD
+  kind: segment
+- id: AUD22R11
+  fingerprint: Copilot Lemo[1] <-> Fuse[LEMO_copilot]
+  system: AUD
+  kind: segment
+- id: AUD22SH01
+  fingerprint: shield:GDL 51R - Sirius XM[13] <-> GDU 116NC - PFD, Nav/Com[J1015.42]|GDL
+    51R - Sirius XM[14] <-> GDU 116NC - PFD, Nav/Com[J1015.44]|GDL 51R - Sirius XM[15]
+    <-> GDU 116NC - PFD, Nav/Com[J1015.43]
+  system: AUD
+  kind: shield
+- id: AUD22SH02
+  fingerprint: shield:GDL 51R - Sirius XM[12] <-> GDU 116B - MFD[J1012.34]|GDL 51R
+    - Sirius XM[5] <-> GDU 116B - MFD[J1012.47]|GDL 51R - Sirius XM[6] <-> GDU 116B
+    - MFD[J1012.48]
+  system: AUD
+  kind: shield
+- id: AUD22SH03
+  fingerprint: shield:GDL 51R - Sirius XM[11] <-> GDU 116NC - PFD, Nav/Com[J1012.37]|GDL
+    51R - Sirius XM[7] <-> GDU 116NC - PFD, Nav/Com[J1012.23]|GDL 51R - Sirius XM[8]
+    <-> GDU 116NC - PFD, Nav/Com[J1012.40]
+  system: AUD
+  kind: shield
+- id: AUD22SH04
+  fingerprint: shield:GDU 116NC - PFD, Nav/Com[J1015.20] <-> Pilot Lemo[4]|GDU 116NC
+    - PFD, Nav/Com[J1015.37] <-> Pilot Lemo[2]|GDU 116NC - PFD, Nav/Com[J1015.3] <->
+    Pilot Lemo[3]
+  system: AUD
+  kind: shield
+- id: AUD22SH05
+  fingerprint: shield:GDU 116NC - PFD, Nav/Com[J1015.23] <-> Pilot Lemo[6]|GDU 116NC
+    - PFD, Nav/Com[J1015.6] <-> Pilot Lemo[5]
+  system: AUD
+  kind: shield
+- id: AUD22SH06
+  fingerprint: shield:Copilot Lemo[2] <-> GDU 116NC - PFD, Nav/Com[J1015.38]|Copilot
+    Lemo[3] <-> GDU 116NC - PFD, Nav/Com[J1015.4]|Copilot Lemo[4] <-> GDU 116NC -
+    PFD, Nav/Com[J1015.21]
+  system: AUD
+  kind: shield
+- id: AUD22SH07
+  fingerprint: shield:Copilot Lemo[5] <-> GDU 116NC - PFD, Nav/Com[J1015.7]|Copilot
+    Lemo[6] <-> GDU 116NC - PFD, Nav/Com[J1015.24]
+  system: AUD
+  kind: shield
+- id: AUD22W12
+  fingerprint: GDU 116NC - PFD, Nav/Com[J1013.12] <-> Pilot Stick[3]
+  system: AUD
+  kind: segment
+- id: AUD22W13
+  fingerprint: Copilot Stick[3] <-> GDU 116NC - PFD, Nav/Com[J1013.12]
+  system: AUD
+  kind: segment
+- id: AUD22W14
+  fingerprint: GDU 116NC - PFD, Nav/Com[J1013.13] <-> Pilot Stick[4]
+  system: AUD
+  kind: segment
+- id: AUD22W15
+  fingerprint: Copilot Stick[4] <-> GDU 116NC - PFD, Nav/Com[J1013.13]
+  system: AUD
+  kind: segment
+- id: AUD22W16
+  fingerprint: GDU 116NC - PFD, Nav/Com[J1015.40] <-> Pilot Stick[2]
+  system: AUD
+  kind: segment
+- id: AUD22W17
+  fingerprint: Copilot Stick[2] <-> GDU 116NC - PFD, Nav/Com[J1015.41]
+  system: AUD
+  kind: segment
+- id: CAB22R11
+  fingerprint: Cabin Lights[1] <-> Fuse[cabin_lights]
+  system: CAB
+  kind: segment
+- id: CAB22R12
+  fingerprint: Fuse[annunciator] <-> Master Caution[1]
+  system: CAB
+  kind: segment
+- id: CAB22R13
+  fingerprint: Fuse[annunciator] <-> Master Warning[1]
+  system: CAB
+  kind: segment
+- id: CAB22W01
+  fingerprint: GDU 116B - MFD[J1012.43] <-> GMC 507 - AP Controller[J7001.11]
+  system: CAB
+  kind: segment
+- id: CAB22W02
+  fingerprint: GDU 116NC - PFD, Nav/Com[J1012.43] <-> GMC 507 - AP Controller[J7001.11]
+  system: CAB
+  kind: segment
+- id: CAB22W03
+  fingerprint: Backlight[RED] <-> GAD 27 - Flap & Light Controller[J271.37]
+  system: CAB
+  kind: segment
+- id: CAB22W04
+  fingerprint: Cabin Light[RED] <-> GAD 27 - Flap & Light Controller[J271.37]
+  system: CAB
+  kind: segment
+- id: CAB22W05
+  fingerprint: Backlight[BLK] <-> GAD 27 - Flap & Light Controller[J271.38]
+  system: CAB
+  kind: segment
+- id: CAB22W06
+  fingerprint: Cabin Light[BLK] <-> GAD 27 - Flap & Light Controller[J271.38]
+  system: CAB
+  kind: segment
+- id: CAB22W07
+  fingerprint: Backlight[BLU] <-> GAD 27 - Flap & Light Controller[J271.39]
+  system: CAB
+  kind: segment
+- id: CAB22W08
+  fingerprint: Cabin Light[BLU] <-> GAD 27 - Flap & Light Controller[J271.40]
+  system: CAB
+  kind: segment
+- id: CAB22W09
+  fingerprint: GAD 27 - Flap & Light Controller[J271.42] <-> GDU 116B - MFD[J1012.43]
+  system: CAB
+  kind: segment
+- id: CAB22W10
+  fingerprint: Cabin Lights[2] <-> GAD 27 - Flap & Light Controller[J271.45]
+  system: CAB
+  kind: segment
+- id: CAN22SH01
+  fingerprint: canbus:CAN Bus:GMU 11 - Magnetometer->GSA 28 - Roll Servo
+  system: CAN
+  kind: canbus
+- id: CAN22SH02
+  fingerprint: canbus:CAN Bus:GSA 28 - Roll Servo->GDU 116B - MFD
+  system: CAN
+  kind: canbus
+- id: CAN22SH03
+  fingerprint: canbus:CAN Bus:GDU 116B - MFD->G5 - Backup Instrument
+  system: CAN
+  kind: canbus
+- id: CAN22SH04
+  fingerprint: canbus:CAN Bus:G5 - Backup Instrument->GMC 507 - AP Controller
+  system: CAN
+  kind: canbus
+- id: CAN22SH05
+  fingerprint: canbus:CAN Bus:GMC 507 - AP Controller->GDU 116NC - PFD, Nav/Com
+  system: CAN
+  kind: canbus
+- id: CAN22SH06
+  fingerprint: canbus:CAN Bus:GDU 116NC - PFD, Nav/Com->GEA24B - Engine Indication
+  system: CAN
+  kind: canbus
+- id: CAN22SH07
+  fingerprint: canbus:CAN Bus:GEA24B - Engine Indication->GAD 27 - Flap & Light Controller
+  system: CAN
+  kind: canbus
+- id: CAN22SH08
+  fingerprint: canbus:CAN Bus:GAD 27 - Flap & Light Controller->GSU 25C - Air Data
+  system: CAN
+  kind: canbus
+- id: CAN22SH09
+  fingerprint: canbus:CAN Bus:GSU 25C - Air Data->GSA 28 - Pitch Servo
+  system: CAN
+  kind: canbus
+- id: CAN22SH10
+  fingerprint: canbus:CAN Bus:GSA 28 - Pitch Servo->GSA 28 - Yaw Servo
+  system: CAN
+  kind: canbus
+- id: COM18B04
+  fingerprint: GTR 205xR - Com Radio[20] <-> GroundSymbol[GND]
+  system: COM
+  kind: segment
+- id: COM18R05
+  fingerprint: Fuse[GTR205xR] <-> GTR 205xR - Com Radio[21]
+  system: COM
+  kind: segment
+- id: COM22SH01
+  fingerprint: shield:GDU 116NC - PFD, Nav/Com[J1015.12] <-> GTR 205xR - Com Radio[16]|GDU
+    116NC - PFD, Nav/Com[J1015.29] <-> GTR 205xR - Com Radio[37]
+  system: COM
+  kind: shield
+- id: COM22SH02
+  fingerprint: shield:GDU 116NC - PFD, Nav/Com[J1015.13] <-> GTR 205xR - Com Radio[19]|GDU
+    116NC - PFD, Nav/Com[J1015.30] <-> GTR 205xR - Com Radio[40]|GDU 116NC - PFD,
+    Nav/Com[J1015.45] <-> GTR 205xR - Com Radio[60]|GDU 116NC - PFD, Nav/Com[J1015.46]
+    <-> GTR 205xR - Com Radio[55]
+  system: COM
+  kind: shield
+- id: COM22SH03
+  fingerprint: shield:GDU 116NC - PFD, Nav/Com[J1012.21] <-> GTR 205xR - Com Radio[24]|GDU
+    116NC - PFD, Nav/Com[J1012.22] <-> GTR 205xR - Com Radio[25]|GDU 116NC - PFD,
+    Nav/Com[J1012.38] <-> GTR 205xR - Com Radio[3]|GDU 116NC - PFD, Nav/Com[J1012.39]
+    <-> GTR 205xR - Com Radio[4]
+  system: COM
+  kind: shield
+- id: COM22W06
+  fingerprint: GAD 27 - Flap & Light Controller[J271.15] <-> Pilot Stick[9]
+  system: COM
+  kind: segment
+- id: COM22W07
+  fingerprint: Copilot Stick[9] <-> GAD 27 - Flap & Light Controller[J271.15]
+  system: COM
+  kind: segment
+- id: EFIS20B06
+  fingerprint: GDU 116NC - PFD, Nav/Com[J1012.9] <-> GroundSymbol[GND]
+  system: EFIS
+  kind: segment
+- id: EFIS20B07
+  fingerprint: GDU 116NC - PFD, Nav/Com[J1012.10] <-> GroundSymbol[GND]
+  system: EFIS
+  kind: segment
+- id: EFIS20B09
+  fingerprint: GDU 116NC - PFD, Nav/Com[J1012.15] <-> GroundSymbol[GND]
+  system: EFIS
+  kind: segment
+- id: EFIS20B10
+  fingerprint: GDU 116NC - PFD, Nav/Com[J1012.16] <-> GroundSymbol[GND]
+  system: EFIS
+  kind: segment
+- id: EFIS20B16
+  fingerprint: GDU 116B - MFD[J1012.9] <-> GroundSymbol[GND]
+  system: EFIS
+  kind: segment
+- id: EFIS20B17
+  fingerprint: GDU 116B - MFD[J1012.10] <-> GroundSymbol[GND]
+  system: EFIS
+  kind: segment
+- id: EFIS20B19
+  fingerprint: GDU 116B - MFD[J1012.15] <-> GroundSymbol[GND]
+  system: EFIS
+  kind: segment
+- id: EFIS20B20
+  fingerprint: GDU 116B - MFD[J1012.16] <-> GroundSymbol[GND]
+  system: EFIS
+  kind: segment
+- id: EFIS20R08
+  fingerprint: CircuitBreaker[PFD_1] <-> GDU 116NC - PFD, Nav/Com[J1012.11]
+  system: EFIS
+  kind: segment
+- id: EFIS20R11
+  fingerprint: CircuitBreaker[PFD_2] <-> GDU 116NC - PFD, Nav/Com[J1012.31]
+  system: EFIS
+  kind: segment
+- id: EFIS20R18
+  fingerprint: CircuitBreaker[MFD] <-> GDU 116B - MFD[J1012.11]
+  system: EFIS
+  kind: segment
+- id: EFIS20R21
+  fingerprint: CircuitBreaker[MFD] <-> GDU 116B - MFD[J1012.31]
+  system: EFIS
+  kind: segment
+- id: EFIS22SH01
+  fingerprint: shield:GDU 116B - MFD[J1012.19] <-> GDU 116NC - PFD, Nav/Com[J1012.2]|GDU
+    116B - MFD[J1012.20] <-> GDU 116NC - PFD, Nav/Com[J1012.3]|GDU 116B - MFD[J1012.2]
+    <-> GDU 116NC - PFD, Nav/Com[J1012.19]|GDU 116B - MFD[J1012.3] <-> GDU 116NC -
+    PFD, Nav/Com[J1012.20]
+  system: EFIS
+  kind: shield
+- id: EFIS22W02
+  fingerprint: GDU 116NC - PFD, Nav/Com[J1012.17] <-> GDU 116NC Config[RED]
+  system: EFIS
+  kind: segment
+- id: EFIS22W03
+  fingerprint: GDU 116NC - PFD, Nav/Com[J1012.49] <-> GDU 116NC Config[BLK]
+  system: EFIS
+  kind: segment
+- id: EFIS22W04
+  fingerprint: GDU 116NC - PFD, Nav/Com[J1012.50] <-> GDU 116NC Config[YLW]
+  system: EFIS
+  kind: segment
+- id: EFIS22W05
+  fingerprint: GDU 116NC - PFD, Nav/Com[J1012.33] <-> GDU 116NC Config[WHT]
+  system: EFIS
+  kind: segment
+- id: EFIS22W12
+  fingerprint: GDU 116B - MFD[J1012.17] <-> GDU 116B Config[RED]
+  system: EFIS
+  kind: segment
+- id: EFIS22W13
+  fingerprint: GDU 116B - MFD[J1012.49] <-> GDU 116B Config[BLK]
+  system: EFIS
+  kind: segment
+- id: EFIS22W14
+  fingerprint: GDU 116B - MFD[J1012.50] <-> GDU 116B Config[YLW]
+  system: EFIS
+  kind: segment
+- id: EFIS22W15
+  fingerprint: GDU 116B - MFD[J1012.33] <-> GDU 116B Config[WHT]
+  system: EFIS
+  kind: segment
+- id: EIS20SH02
+  fingerprint: shield:GEA24B - Engine Indication[J242.13] <-> IO390-EXP119[Cylinder1.RED]|GEA24B
+    - Engine Indication[J242.25] <-> IO390-EXP119[Cylinder1.YEL]
+  system: EIS
+  kind: shield
+- id: EIS20SH03
+  fingerprint: shield:GEA24B - Engine Indication[J242.11] <-> IO390-EXP119[Cylinder2.RED]|GEA24B
+    - Engine Indication[J242.23] <-> IO390-EXP119[Cylinder2.YEL]
+  system: EIS
+  kind: shield
+- id: EIS20SH04
+  fingerprint: shield:GEA24B - Engine Indication[J242.21] <-> IO390-EXP119[Cylinder3.YEL]|GEA24B
+    - Engine Indication[J242.9] <-> IO390-EXP119[Cylinder3.RED]
+  system: EIS
+  kind: shield
+- id: EIS20SH05
+  fingerprint: shield:GEA24B - Engine Indication[J242.19] <-> IO390-EXP119[Cylinder4.YEL]|GEA24B
+    - Engine Indication[J242.7] <-> IO390-EXP119[Cylinder4.RED]
+  system: EIS
+  kind: shield
+- id: EIS20SH06
+  fingerprint: shield:GEA24B - Engine Indication[J242.12] <-> IO390-EXP119[Cylinder1.RED]|GEA24B
+    - Engine Indication[J242.24] <-> IO390-EXP119[Cylinder1.YEL]
+  system: EIS
+  kind: shield
+- id: EIS20SH07
+  fingerprint: shield:GEA24B - Engine Indication[J242.10] <-> IO390-EXP119[Cylinder2.RED]|GEA24B
+    - Engine Indication[J242.22] <-> IO390-EXP119[Cylinder2.YEL]
+  system: EIS
+  kind: shield
+- id: EIS20SH08
+  fingerprint: shield:GEA24B - Engine Indication[J242.20] <-> IO390-EXP119[Cylinder3.YEL]|GEA24B
+    - Engine Indication[J242.8] <-> IO390-EXP119[Cylinder3.RED]
+  system: EIS
+  kind: shield
+- id: EIS20SH09
+  fingerprint: shield:GEA24B - Engine Indication[J242.18] <-> IO390-EXP119[Cylinder4.YEL]|GEA24B
+    - Engine Indication[J242.6] <-> IO390-EXP119[Cylinder4.RED]
+  system: EIS
+  kind: shield
+- id: EIS22B24
+  fingerprint: GEA24B - Engine Indication[J241.6] <-> GroundSymbol[GND]
+  system: EIS
+  kind: segment
+- id: EIS22R22
+  fingerprint: Fuse[GEA24] <-> GEA24B - Engine Indication[J241.7]
+  system: EIS
+  kind: segment
+- id: EIS22R23
+  fingerprint: Fuse[GEA24] <-> GEA24B - Engine Indication[J241.8]
+  system: EIS
+  kind: segment
+- id: EIS22SH01
+  fingerprint: shield:GDU 116NC - PFD, Nav/Com[J1012.34] <-> GEA24B - Engine Indication[J241.9]|GDU
+    116NC - PFD, Nav/Com[J1012.47] <-> GEA24B - Engine Indication[J241.5]|GDU 116NC
+    - PFD, Nav/Com[J1012.48] <-> GEA24B - Engine Indication[J241.4]
+  system: EIS
+  kind: shield
+- id: EIS22SH10
+  fingerprint: shield:GEA24B - Engine Indication[J243.32] <-> Oil Temperature[GRN]|GEA24B
+    - Engine Indication[J243.33] <-> Oil Temperature[RED]
+  system: EIS
+  kind: shield
+- id: EIS22SH11
+  fingerprint: shield:Fuse[Alternator Side] <-> GEA24B - Engine Indication[J243.37]|Fuse[Load
+    Side] <-> GEA24B - Engine Indication[J243.36]
+  system: EIS
+  kind: shield
+- id: EIS22SH12
+  fingerprint: shield:Fuel Pressure[BLK] <-> GEA24B - Engine Indication[J243.1]|Fuel
+    Pressure[GRN] <-> GEA24B - Engine Indication[J243.2]|Fuel Pressure[RED] <-> GEA24B
+    - Engine Indication[J243.4]
+  system: EIS
+  kind: shield
+- id: EIS22SH13
+  fingerprint: shield:GEA24B - Engine Indication[J243.8] <-> SDS EM-6 Top[DB25.12]
+  system: EIS
+  kind: shield
+- id: EIS22SH14
+  fingerprint: shield:GEA24B - Engine Indication[J243.6] <-> SDS EM-6 Bottom[DB25.12]
+  system: EIS
+  kind: shield
+- id: EIS22SH15
+  fingerprint: shield:GEA24B - Engine Indication[J243.12] <-> Manifold Pressure[BLK]|GEA24B
+    - Engine Indication[J243.13] <-> Manifold Pressure[GRN]|GEA24B - Engine Indication[J243.15]
+    <-> Manifold Pressure[RED]
+  system: EIS
+  kind: shield
+- id: EIS22SH16
+  fingerprint: shield:GEA24B - Engine Indication[J243.16] <-> Oil Pressure[BLK]|GEA24B
+    - Engine Indication[J243.17] <-> Oil Pressure[GRN]|GEA24B - Engine Indication[J243.19]
+    <-> Oil Pressure[RED]
+  system: EIS
+  kind: shield
+- id: EIS22SH17
+  fingerprint: shield:GEA24B - Engine Indication[J243.23] <-> SDS EM-6 Top[Molex16.2]
+  system: EIS
+  kind: shield
+- id: EIS22SH18
+  fingerprint: shield:Fuse[Main Bus] <-> GEA24B - Engine Indication[J244.25]
+  system: EIS
+  kind: shield
+- id: EIS22SH19
+  fingerprint: shield:Fuse[Engine Bus] <-> GEA24B - Engine Indication[J244.28]
+  system: EIS
+  kind: shield
+- id: EIS22SH20
+  fingerprint: shield:GEA24B - Engine Indication[J244.6] <-> Left Fuel Quantity[1]
+  system: EIS
+  kind: shield
+- id: EIS22SH21
+  fingerprint: shield:GEA24B - Engine Indication[J244.9] <-> Right Fuel Quantity[1]
+  system: EIS
+  kind: shield
+- id: EIS22W25
+  fingerprint: GEA24B - Engine Indication[J244.44] <-> Master Warning[2]
+  system: EIS
+  kind: segment
+- id: EIS22W26
+  fingerprint: GEA24B - Engine Indication[J244.45] <-> Master Caution[2]
+  system: EIS
+  kind: segment
+- id: EMR22B05
+  fingerprint: G5 - Backup Instrument[J51.9] <-> GroundSymbol[GND]
+  system: EMR
+  kind: segment
+- id: EMR22R03
+  fingerprint: Fuse[G5] <-> G5 - Backup Instrument[J51.7]
+  system: EMR
+  kind: segment
+- id: EMR22R04
+  fingerprint: Fuse[G5] <-> G5 - Backup Instrument[J51.8]
+  system: EMR
+  kind: segment
+- id: EMR22R06
+  fingerprint: ELT Switch[1] <-> Fuse[elt]
+  system: EMR
+  kind: segment
+- id: EMR22SH01
+  fingerprint: shield:GCO14 - CO Sensor[1] <-> GDU 116NC - PFD, Nav/Com[J1012.49]|GCO14
+    - CO Sensor[2] <-> GDU 116NC - PFD, Nav/Com[J1012.33]|GCO14 - CO Sensor[3] <->
+    GDU 116NC - PFD, Nav/Com[J1012.50]|GCO14 - CO Sensor[4] <-> GDU 116NC - PFD, Nav/Com[J1012.17]
+  system: EMR
+  kind: shield
+- id: EMR22SH02
+  fingerprint: shield:ACK E-04 ELT[DIN.1] <-> ELT Switch[2]|ACK E-04 ELT[DIN.3] <->
+    GroundSymbol[GND]|ACK E-04 ELT[DIN.4] <-> GDU 116NC - PFD, Nav/Com[J1012.30]
+  system: EMR
+  kind: shield
+- id: FCTL18B32
+  fingerprint: GAD 27 - Flap & Light Controller[TB273.6] <-> GroundSymbol[GND]
+  system: FCTL
+  kind: segment
+- id: FCTL18R31
+  fingerprint: Fuse[flaps] <-> GAD 27 - Flap & Light Controller[TB273.5]
+  system: FCTL
+  kind: segment
+- id: FCTL18W33
+  fingerprint: Flap Motor[BRN] <-> GAD 27 - Flap & Light Controller[TB273.7]
+  system: FCTL
+  kind: segment
+- id: FCTL18W34
+  fingerprint: Flap Motor[BLU] <-> GAD 27 - Flap & Light Controller[TB273.8]
+  system: FCTL
+  kind: segment
+- id: FCTL22B15
+  fingerprint: GAD 27 - Flap & Light Controller[J271.8] <-> GroundSymbol[GND]
+  system: FCTL
+  kind: segment
+- id: FCTL22B27
+  fingerprint: GAD 27 - Flap & Light Controller[J272.2] <-> GroundSymbol[GND]
+  system: FCTL
+  kind: segment
+- id: FCTL22B29
+  fingerprint: GAD 27 - Flap & Light Controller[J272.4] <-> GroundSymbol[GND]
+  system: FCTL
+  kind: segment
+- id: FCTL22B35
+  fingerprint: Copilot Stick[11] <-> GroundSymbol[GND]
+  system: FCTL
+  kind: segment
+- id: FCTL22B36
+  fingerprint: GroundSymbol[GND] <-> Pilot Stick[11]
+  system: FCTL
+  kind: segment
+- id: FCTL22B37
+  fingerprint: Flap Switch[1] <-> GroundSymbol[GND]
+  system: FCTL
+  kind: segment
+- id: FCTL22R14
+  fingerprint: Fuse[GAD27] <-> GAD 27 - Flap & Light Controller[J271.7]
+  system: FCTL
+  kind: segment
+- id: FCTL22R26
+  fingerprint: Fuse[GAD27_pitch_trim] <-> GAD 27 - Flap & Light Controller[J272.1]
+  system: FCTL
+  kind: segment
+- id: FCTL22R28
+  fingerprint: Fuse[GAD27_roll_trim] <-> GAD 27 - Flap & Light Controller[J272.3]
+  system: FCTL
+  kind: segment
+- id: FCTL22R30
+  fingerprint: Fuse[GAD27] <-> GAD 27 - Flap & Light Controller[TB273.1]
+  system: FCTL
+  kind: segment
+- id: FCTL22SH01
+  fingerprint: shield:GSA 28 - Roll Servo[J281.13] <-> Roll Trim[Wh]|GSA 28 - Roll
+    Servo[J281.14] <-> Roll Trim[Gy]
+  system: FCTL
+  kind: shield
+- id: FCTL22SH08
+  fingerprint: shield:GSA 28 - Pitch Servo[J281.13] <-> Pitch Trim[Wh]|GSA 28 - Pitch
+    Servo[J281.14] <-> Pitch Trim[Gy]
+  system: FCTL
+  kind: shield
+- id: FCTL22SH09
+  fingerprint: shield:Flap Motor[RED] <-> GEA24B - Engine Indication[J244.12]|Flap
+    Motor[WHT] <-> GEA24B - Engine Indication[J244.13]|Flap Motor[YLW] <-> GEA24B
+    - Engine Indication[J244.11]
+  system: FCTL
+  kind: shield
+- id: FCTL22SH10
+  fingerprint: shield:GEA24B - Engine Indication[J244.21] <-> Roll Trim[Or]|GEA24B
+    - Engine Indication[J244.22] <-> Roll Trim[Gr]|GEA24B - Engine Indication[J244.23]
+    <-> Roll Trim[Bl]
+  system: FCTL
+  kind: shield
+- id: FCTL22SH11
+  fingerprint: shield:GEA24B - Engine Indication[J244.18] <-> Pitch Trim[Or]|GEA24B
+    - Engine Indication[J244.19] <-> Pitch Trim[Gr]|GEA24B - Engine Indication[J244.20]
+    <-> Pitch Trim[Bl]
+  system: FCTL
+  kind: shield
+- id: FCTL22W06
+  fingerprint: GAD 27 - Flap & Light Controller[J272.9] <-> GSA 28 - Roll Servo[J281.11]
+  system: FCTL
+  kind: segment
+- id: FCTL22W07
+  fingerprint: GAD 27 - Flap & Light Controller[J272.10] <-> GSA 28 - Roll Servo[J281.12]
+  system: FCTL
+  kind: segment
+- id: FCTL22W12
+  fingerprint: GAD 27 - Flap & Light Controller[J272.11] <-> GSA 28 - Pitch Servo[J281.11]
+  system: FCTL
+  kind: segment
+- id: FCTL22W13
+  fingerprint: GAD 27 - Flap & Light Controller[J272.12] <-> GSA 28 - Pitch Servo[J281.12]
+  system: FCTL
+  kind: segment
+- id: FCTL22W16
+  fingerprint: Flap Switch[2] <-> GAD 27 - Flap & Light Controller[J271.18]
+  system: FCTL
+  kind: segment
+- id: FCTL22W17
+  fingerprint: Flap Switch[3] <-> GAD 27 - Flap & Light Controller[J271.19]
+  system: FCTL
+  kind: segment
+- id: FCTL22W18
+  fingerprint: GAD 27 - Flap & Light Controller[J271.24] <-> Pilot Stick[5]
+  system: FCTL
+  kind: segment
+- id: FCTL22W19
+  fingerprint: GAD 27 - Flap & Light Controller[J271.25] <-> Pilot Stick[6]
+  system: FCTL
+  kind: segment
+- id: FCTL22W20
+  fingerprint: Copilot Stick[5] <-> GAD 27 - Flap & Light Controller[J271.26]
+  system: FCTL
+  kind: segment
+- id: FCTL22W21
+  fingerprint: Copilot Stick[6] <-> GAD 27 - Flap & Light Controller[J271.27]
+  system: FCTL
+  kind: segment
+- id: FCTL22W22
+  fingerprint: GAD 27 - Flap & Light Controller[J271.28] <-> Pilot Stick[7]
+  system: FCTL
+  kind: segment
+- id: FCTL22W23
+  fingerprint: GAD 27 - Flap & Light Controller[J271.29] <-> Pilot Stick[8]
+  system: FCTL
+  kind: segment
+- id: FCTL22W24
+  fingerprint: Copilot Stick[7] <-> GAD 27 - Flap & Light Controller[J271.30]
+  system: FCTL
+  kind: segment
+- id: FCTL22W25
+  fingerprint: Copilot Stick[8] <-> GAD 27 - Flap & Light Controller[J271.31]
+  system: FCTL
+  kind: segment
+- id: GPS20B02
+  fingerprint: GDU 116NC - PFD, Nav/Com[J1015.2] <-> GroundSymbol[GND]
+  system: GPS
+  kind: segment
+- id: GPS20B03
+  fingerprint: GDU 116NC - PFD, Nav/Com[J1015.19] <-> GroundSymbol[GND]
+  system: GPS
+  kind: segment
+- id: GPS20B04
+  fingerprint: GDU 116NC - PFD, Nav/Com[J1015.36] <-> GroundSymbol[GND]
+  system: GPS
+  kind: segment
+- id: GPS20R01
+  fingerprint: CircuitBreaker[NAV_COM] <-> GDU 116NC - PFD, Nav/Com[J1015.1]
+  system: GPS
+  kind: segment
+- id: LGHT14B18
+  fingerprint: GroundSymbol[GND] <-> Left 7 Stars[GND]
+  system: LGHT
+  kind: segment
+- id: LGHT14B19
+  fingerprint: GroundSymbol[GND] <-> Right 7 Stars[GND]
+  system: LGHT
+  kind: segment
+- id: LGHT14R09
+  fingerprint: GAD 27 - Flap & Light Controller[TB273.9] <-> Left 7 Stars[LND]
+  system: LGHT
+  kind: segment
+- id: LGHT14R10
+  fingerprint: GAD 27 - Flap & Light Controller[TB273.10] <-> Right 7 Stars[LND]
+  system: LGHT
+  kind: segment
+- id: LGHT18R24
+  fingerprint: Fuse[left_landing_light] <-> GAD 27 - Flap & Light Controller[TB273.3]
+  system: LGHT
+  kind: segment
+- id: LGHT18R25
+  fingerprint: Fuse[right_landing_light] <-> GAD 27 - Flap & Light Controller[TB273.4]
+  system: LGHT
+  kind: segment
+- id: LGHT20B28
+  fingerprint: FlyLeds Essentials Controller[1] <-> GroundSymbol[GND]
+  system: LGHT
+  kind: segment
+- id: LGHT20R13
+  fingerprint: Landing Lights[6] <-> Left 7 Stars[TXI]
+  system: LGHT
+  kind: segment
+- id: LGHT20R14
+  fingerprint: Landing Lights[6] <-> Right 7 Stars[TXI]
+  system: LGHT
+  kind: segment
+- id: LGHT20R27
+  fingerprint: Fuse[taxi_lights] <-> Landing Lights[5]
+  system: LGHT
+  kind: segment
+- id: LGHT20R29
+  fingerprint: FlyLeds Essentials Controller[5] <-> Nav & Strobe Lights[6]
+  system: LGHT
+  kind: segment
+- id: LGHT20R30
+  fingerprint: FlyLeds Essentials Controller[10] <-> Nav & Strobe Lights[3]
+  system: LGHT
+  kind: segment
+- id: LGHT20R33
+  fingerprint: Fuse[strobe_lights] <-> Nav & Strobe Lights[2]
+  system: LGHT
+  kind: segment
+- id: LGHT20R34
+  fingerprint: Fuse[nav_lights] <-> Nav & Strobe Lights[5]
+  system: LGHT
+  kind: segment
+- id: LGHT22B26
+  fingerprint: GroundSymbol[GND] <-> Landing Lights[2]
+  system: LGHT
+  kind: segment
+- id: LGHT22B35
+  fingerprint: GroundSymbol[GND] <-> Wig Wag Lights[1]
+  system: LGHT
+  kind: segment
+- id: LGHT22SH01
+  fingerprint: shield:FlyLeds Essentials Controller[11] <-> Left Position & Strobe[S+]|FlyLeds
+    Essentials Controller[3] <-> Left Position & Strobe[S-]|FlyLeds Essentials Controller[4]
+    <-> Left Position & Strobe[P+]
+  system: LGHT
+  kind: shield
+- id: LGHT22SH02
+  fingerprint: shield:FlyLeds Essentials Controller[12] <-> Right Position & Strobe[S+]|FlyLeds
+    Essentials Controller[13] <-> Right Position & Strobe[P+]|FlyLeds Essentials Controller[6]
+    <-> Right Position & Strobe[S-]
+  system: LGHT
+  kind: shield
+- id: LGHT22SH20
+  fingerprint: shield:FlyLeds Essentials Controller[15] <-> Tail Light[1]|FlyLeds
+    Essentials Controller[8] <-> Tail Light[2]
+  system: LGHT
+  kind: shield
+- id: LGHT22W21
+  fingerprint: GAD 27 - Flap & Light Controller[J271.34] <-> Landing Lights[3]
+  system: LGHT
+  kind: segment
+- id: LGHT22W22
+  fingerprint: GAD 27 - Flap & Light Controller[J271.35] <-> Landing Lights[3]
+  system: LGHT
+  kind: segment
+- id: LGHT22W23
+  fingerprint: GAD 27 - Flap & Light Controller[J271.36] <-> Wig Wag Lights[2]
+  system: LGHT
+  kind: segment
 orphans: []

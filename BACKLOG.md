@@ -10,11 +10,8 @@ Items are roughly in priority order within each section.
   `CI / pre-commit` and `CI / test`. Keep the release workflow dependent on the same reusable
   checks so pull requests and published packages use identical gates.
 
-- **Broader semantic validation** — extend `loome validate` beyond bundle topology. Useful
-  checks include duplicate component labels / terminal IDs, duplicate connector pin numbers,
-  duplicate manual wire IDs, unsupported wire colors, unresolved systems when
-  `default_system=None`, orphan terminals, multiple protective devices feeding one branch,
-  and CAN buses with missing or extra terminations.
+- **Extend semantic validation** — add unsupported wire colors, protection boundaries, CAN termination
+  counts and source locations. Preserve structured diagnostic codes and add targeted acknowledgments with reasons.
 
 - **Clean complex-example validation** — make the `n14ev_axis` and `n14ev_g3x` examples pass
   `loome validate`, or explicitly model/suppress intentionally incomplete topology. They currently
@@ -78,19 +75,14 @@ Items are roughly in priority order within each section.
   still needs an explicit design for terminal-only wires that are not anchored by a pin row.
   Bus/fuse feed chains should render visibly instead of existing only as metadata.
 
-- **Machine-readable exports** — add JSON output for BOM, fuse schedules, and a normalized
-  netlist (`components`, `connectors`, `pins`, `segments`, `terminals`, `bundles`). This would
-  make loome easier to integrate with spreadsheets, CAD/electrical tools, custom QA scripts,
-  and downstream label/cut-list tooling.
+- **Export compatibility** — document JSON schemas, versioning and migration policy for downstream tools.
 
 - **Part metadata and richer BOM rows** — let components, connectors, terminals, pins, and
   disconnects carry optional manufacturer part numbers, connector housing references, contact
   part numbers, backshells, seals, and quantities. The BOM can then move from wire inventory
   toward an orderable build list.
 
-- **Wire cut list / label report** — generate a fabrication-oriented report separate from the
-  BOM: wire ID, from/to endpoint, length, color/gauge, shield/cable membership, disconnect side
-  suffixes, label text, and optional service-loop / strip-length allowances.
+- **Label printing** — add printable layouts and label-stock configuration using the cut list's printable label field.
 
 - **Configurable length policies** — support bundle- or harness-level allowances such as service
   loops, branch slack, minimum cut length, and unit conversion/rounding rules so displayed lengths
@@ -98,18 +90,10 @@ Items are roughly in priority order within each section.
 
 ## Internal cleanup
 
-- **Normalized harness / fabrication model** — introduce one explicit intermediate representation
-  after autodetection and disconnect resolution. Wire IDs, physical cable buckets, disconnect
-  sides, BOM rows, builder entries, cut lists, and machine-readable exports should consume that
-  shared model instead of independently deriving overlapping state from mutable `Harness` objects.
-
-- **Harden spec loading** — give executed specs normal script context (`__file__`, `__name__`, and
-  imports relative to the spec directory), clearly document that specs are trusted executable code,
-  and report execution errors without burying them behind CLI-only `sys.exit()` behavior.
-
-- **Separate spec loading from side effects** — CLI commands currently load a spec, autodetect the
-  harness, and assign wire IDs through one path. Split these into explicit load, normalize, assign,
-  and persist steps so read-only commands and tests can exercise each stage independently.
+- **Resolution follow-up** — keep moving callers onto the resolved graph and fabrication plan. Expand
+  multi-instance class wiring into individual physical runs where the physical pairing is unambiguous.
+  Add stable endpoint identities independent of display names and an explicit parallel-conductor identifier.
+- **Spec loader follow-up** — add a subprocess mode for isolating trusted specs with process-global side effects.
 
 - **Coverage and invariant testing** — publish test coverage in CI and add focused invariants for
   wire-ID uniqueness, BOM/builder/netlist parity, endpoint-direction independence, declaration-order
@@ -139,9 +123,7 @@ Items are roughly in priority order within each section.
   helper types more consistently in bundle/layout APIs. Replace dynamically attached harness state
   such as wire-ID assignments and builder plans with explicit typed fields where practical.
 
-- **Context-local DSL state** — replace the module-global `System` and `Shield` stacks with
-  `contextvars.ContextVar` state so concurrent threads/tasks cannot leak active DSL context into one
-  another.
+- **Builder migrations** — add an explicit way to transfer progress across reviewed revisions.
 
 ## Larger features
 

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from .._internal.endpoints import other_endpoint
+from .._internal.endpoints import active_connections, other_endpoint
 from .._internal.shields import segment_shield_for_endpoint
 from ..harness import Harness
 from ..model import Component, Connector, GroundSymbol, Pin, ShieldDrainTerminal, SpliceNode, WireSegment
@@ -71,6 +71,11 @@ class PinRowInfo:
     continuation_rows: list["PinRowInfo"] = field(default_factory=list)
     # Back-reference set on continuation rows pointing to their primary.
     primary_row: "PinRowInfo | None" = None
+    active_ids: set[int] | None = field(default=None, repr=False, compare=False)
+
+    @property
+    def connections(self) -> list[WireSegment]:
+        return active_connections(_effective_pin(self.class_pin, self.pin), self.active_ids)
 
 
 @dataclass
@@ -154,6 +159,7 @@ class LayoutResult:
     pin_name_w: float = PIN_NAME_W
     remote_box_w: float = REMOTE_BOX_W
     wire_area_w: float = WIRE_AREA_W
+    active_ids: set[int] | None = field(default=None, repr=False, compare=False)
 
 
 def _effective_pin(class_pin: Pin, inst_pin: Pin | None) -> Pin:
@@ -161,7 +167,7 @@ def _effective_pin(class_pin: Pin, inst_pin: Pin | None) -> Pin:
     return inst_pin if (inst_pin is not None and inst_pin._connections) else class_pin
 
 
-def _pin_is_connected(class_pin: Pin, inst_pin: Pin | None = None) -> bool:
+def _pin_is_connected(class_pin: Pin, inst_pin: Pin | None = None, active_ids: set[int] | None = None) -> bool:
     """Return True if this pin has at least one real connection.
 
     Drain pins (either sg.drain or sg.drain_remote) keep their drain stub as a
@@ -172,30 +178,33 @@ def _pin_is_connected(class_pin: Pin, inst_pin: Pin | None = None) -> bool:
     use = _effective_pin(class_pin, inst_pin)
     sg = use._drain_for
     if sg is not None and (use is sg.drain or use is sg.drain_remote):
-        return bool(use._connections)
-    return any(not isinstance(other_endpoint(seg, use, class_pin), ShieldDrainTerminal) for seg in use._connections)
+        return bool(active_connections(use, active_ids))
+    return any(
+        not isinstance(other_endpoint(seg, use, class_pin), ShieldDrainTerminal)
+        for seg in active_connections(use, active_ids)
+    )
 
 
-def _pin_display_rows(class_pin: Pin, inst_pin: Pin | None = None) -> int:
+def _pin_display_rows(class_pin: Pin, inst_pin: Pin | None = None, active_ids: set[int] | None = None) -> int:
     """Number of visual sub-rows this pin needs (> 1 when it connects through a splice)."""
     use = _effective_pin(class_pin, inst_pin)
-    if not use._connections:
+    if not active_connections(use, active_ids):
         return 1
     total = 0
-    for seg in use._connections:
+    for seg in active_connections(use, active_ids):
         remote = other_endpoint(seg, use, class_pin)
         if isinstance(remote, SpliceNode):
-            outward = [s for s in remote._connections if s is not seg]
+            outward = [s for s in active_connections(remote, active_ids) if s is not seg]
             total += max(len(outward), 1)
         else:
             total += 1
     return max(total, 1)
 
 
-def _has_splice_connection(class_pin: Pin, inst_pin: Pin | None = None) -> bool:
+def _has_splice_connection(class_pin: Pin, inst_pin: Pin | None = None, active_ids: set[int] | None = None) -> bool:
     """True if any of this pin's connections terminates at a SpliceNode."""
     use = _effective_pin(class_pin, inst_pin)
-    for seg in use._connections:
+    for seg in active_connections(use, active_ids):
         remote = other_endpoint(seg, use, class_pin)
         if isinstance(remote, SpliceNode):
             return True
@@ -208,7 +217,9 @@ def _seg_ends_at_ground(seg: WireSegment, pin: Pin, class_pin: Pin | None = None
     return isinstance(remote, GroundSymbol)
 
 
-def _pin_outgoing_segments(class_pin: Pin, inst_pin: Pin | None = None) -> list[WireSegment]:
+def _pin_outgoing_segments(
+    class_pin: Pin, inst_pin: Pin | None = None, active_ids: set[int] | None = None
+) -> list[WireSegment]:
     """Return the segments outgoing from this pin (preferring instance over class).
 
     Multi-leg pins are reordered per the rules in ``ordering.sort_legs``: terminal
@@ -216,7 +227,7 @@ def _pin_outgoing_segments(class_pin: Pin, inst_pin: Pin | None = None) -> list[
     connector, then by remote pin number.
     """
     use = _effective_pin(class_pin, inst_pin)
-    segments = list(use._connections)
+    segments = list(active_connections(use, active_ids))
     if len(segments) <= 1:
         return segments
     return _sort_legs(segments, use)
@@ -262,7 +273,9 @@ def _is_orphan_can_pin(class_pin: Pin, inst_pin: Pin | None, harness: Harness) -
     return True
 
 
-def _collect_displayed_signal_names(harness: Harness, show_unconnected: bool) -> tuple[list[str], list[str]]:
+def _collect_displayed_signal_names(
+    harness: Harness, show_unconnected: bool, active_ids: set[int]
+) -> tuple[list[str], list[str]]:
     """Return (local_names, remote_names) — signal names of pins that will render.
 
     Local names are pins that own a row; remote names are pins on the other end
@@ -276,12 +289,12 @@ def _collect_displayed_signal_names(harness: Harness, show_unconnected: bool) ->
         comp_cls = type(comp)
         for attr_name, cp in _iter_class_pins(comp_cls, Component):
             ip = comp._direct_pins.get(attr_name)
-            if not show_unconnected and not _pin_is_connected(cp, ip):
+            if not show_unconnected and not _pin_is_connected(cp, ip, active_ids):
                 continue
             if _is_orphan_can_pin(cp, ip, harness):
                 continue
             local.append((ip or cp).signal_name)
-            for seg in _pin_outgoing_segments(cp, ip):
+            for seg in _pin_outgoing_segments(cp, ip, active_ids):
                 rp = other_endpoint(seg, ip or cp, cp)
                 if isinstance(rp, Pin):
                     remote.append(rp.signal_name)
@@ -290,12 +303,12 @@ def _collect_displayed_signal_names(harness: Harness, show_unconnected: bool) ->
                 ip = getattr(conn, attr_name, None)
                 if not isinstance(ip, Pin):
                     ip = None
-                if not show_unconnected and not _pin_is_connected(cp, ip):
+                if not show_unconnected and not _pin_is_connected(cp, ip, active_ids):
                     continue
                 if _is_orphan_can_pin(cp, ip, harness):
                     continue
                 local.append((ip or cp).signal_name)
-                for seg in _pin_outgoing_segments(cp, ip):
+                for seg in _pin_outgoing_segments(cp, ip, active_ids):
                     rp = other_endpoint(seg, ip or cp, cp)
                     if isinstance(rp, Pin):
                         remote.append(rp.signal_name)
@@ -307,15 +320,14 @@ def _collect_displayed_signal_names(harness: Harness, show_unconnected: bool) ->
 
 
 def layout(harness: Harness, show_unconnected: bool = False) -> LayoutResult:
-    for disc in harness.disconnects:
-        disc.resolve(harness)
+    active_ids = {id(seg) for seg in harness.segments()}
     section_rects: dict[int, Rect] = {}
     connector_rects: dict[int, Rect] = {}
     pin_rows: dict[int, PinRowInfo] = {}
     all_rows: list[PinRowInfo] = []
     pin_groups: list[PinGroup] = []
 
-    local_names, remote_names = _collect_displayed_signal_names(harness, show_unconnected)
+    local_names, remote_names = _collect_displayed_signal_names(harness, show_unconnected, active_ids)
     max_local = max((len(n) for n in local_names), default=0)
     max_remote = max((len(n) for n in remote_names), default=0)
     pin_name_w = max(PIN_NAME_W, int(max_local * PIN_NAME_CHAR_W) + PIN_NAME_PAD)
@@ -336,6 +348,8 @@ def layout(harness: Harness, show_unconnected: bool = False) -> LayoutResult:
         for p in sg.pins:
             drained_pin_ids.add(id(p))
         for seg in sg.segments:
+            if id(seg) not in active_ids:
+                continue
             for ep in (seg.end_a, seg.end_b):
                 if isinstance(ep, Pin):
                     drained_pin_ids.add(id(ep))
@@ -358,14 +372,14 @@ def layout(harness: Harness, show_unconnected: bool = False) -> LayoutResult:
         """
         nonlocal y
         is_drained = id(class_pin) in drained_pin_ids or id(inst_pin) in drained_pin_ids
-        pin_shields = frozenset(_pin_shield_ids(class_pin, inst_pin))
-        segments = _pin_outgoing_segments(class_pin, inst_pin)
+        pin_shields = frozenset(_pin_shield_ids(class_pin, inst_pin, active_ids))
+        segments = _pin_outgoing_segments(class_pin, inst_pin, active_ids)
 
-        if not segments or _has_splice_connection(class_pin, inst_pin) or len(segments) == 1:
+        if not segments or _has_splice_connection(class_pin, inst_pin, active_ids) or len(segments) == 1:
             seg0 = segments[0] if len(segments) == 1 else None
             seg_sg = segment_shield_for_endpoint(seg0, inst_pin, class_pin) if seg0 is not None else None
             seg_shields = frozenset({id(seg_sg)}) if seg_sg is not None else pin_shields
-            key = _pin_group_target_key(class_pin, inst_pin)
+            key = _pin_group_target_key(class_pin, inst_pin, active_ids)
             ctx = _RowCtx(
                 target_key=key,
                 shield_ids=seg_shields,
@@ -377,7 +391,7 @@ def layout(harness: Harness, show_unconnected: bool = False) -> LayoutResult:
                 current_group = PinGroup(rows=[], target_key=key, first_in_section=(prev_ctx is None))
                 pin_groups.append(current_group)
             is_ground_row = seg0 is not None and _seg_ends_at_ground(seg0, inst_pin or class_pin, class_pin)
-            row_h = GROUND_ROW_H if is_ground_row else _pin_display_rows(class_pin, inst_pin) * PIN_ROW_H
+            row_h = GROUND_ROW_H if is_ground_row else _pin_display_rows(class_pin, inst_pin, active_ids) * PIN_ROW_H
             row_info = PinRowInfo(
                 pin=inst_pin,
                 class_pin=class_pin,
@@ -385,6 +399,7 @@ def layout(harness: Harness, show_unconnected: bool = False) -> LayoutResult:
                 wire_start_x=wire_start_x,
                 wire_end_x=wire_end_x,
                 segment=seg0,
+                active_ids=active_ids,
             )
             pin_rows[id(inst_pin)] = row_info
             all_rows.append(row_info)
@@ -397,7 +412,7 @@ def layout(harness: Harness, show_unconnected: bool = False) -> LayoutResult:
         ctx: _RowCtx | None = None
         for i, seg in enumerate(segments):
             leg_key = _segment_target_key(seg, inst_pin, inst_pin)
-            group_key = _pin_group_target_key(class_pin, inst_pin) if leg_key == ("jumper",) else leg_key
+            group_key = _pin_group_target_key(class_pin, inst_pin, active_ids) if leg_key == ("jumper",) else leg_key
             seg_sg = segment_shield_for_endpoint(seg, inst_pin, class_pin)
             seg_shields = frozenset({id(seg_sg)}) if seg_sg is not None else frozenset()
             ctx = _RowCtx(
@@ -427,6 +442,7 @@ def layout(harness: Harness, show_unconnected: bool = False) -> LayoutResult:
                 wire_start_x=wire_start_x,
                 wire_end_x=wire_end_x,
                 segment=seg,
+                active_ids=active_ids,
                 is_continuation=(i > 0),
             )
             if i == 0:
@@ -456,6 +472,7 @@ def layout(harness: Harness, show_unconnected: bool = False) -> LayoutResult:
             list(direct_class_pins.keys()),
             get_class_pin=direct_class_pins.get,
             get_inst_pin=comp._direct_pins.get,
+            active_ids=active_ids,
         )
         prev_ctx: _RowCtx | None = None
         current_group: PinGroup | None = None
@@ -465,7 +482,7 @@ def layout(harness: Harness, show_unconnected: bool = False) -> LayoutResult:
             if inst_pin is None:
                 continue
             class_pin = direct_class_pins.get(attr_name, inst_pin)
-            if not show_unconnected and not _pin_is_connected(class_pin, inst_pin):
+            if not show_unconnected and not _pin_is_connected(class_pin, inst_pin, active_ids):
                 continue
             if _is_orphan_can_pin(class_pin, inst_pin, harness):
                 continue
@@ -486,13 +503,14 @@ def layout(harness: Harness, show_unconnected: bool = False) -> LayoutResult:
                 list(conn_class_pins.keys()),
                 get_class_pin=conn_class_pins.get,
                 get_inst_pin=lambda a: getattr(conn, a, None) if isinstance(getattr(conn, a, None), Pin) else None,
+                active_ids=active_ids,
             )
             for attr_name in pin_attrs:
                 inst_pin = getattr(conn, attr_name, None)
                 if inst_pin is None or not isinstance(inst_pin, Pin):
                     continue
                 class_pin = conn_class_pins.get(attr_name, inst_pin)
-                if not show_unconnected and not _pin_is_connected(class_pin, inst_pin):
+                if not show_unconnected and not _pin_is_connected(class_pin, inst_pin, active_ids):
                     continue
                 if _is_orphan_can_pin(class_pin, inst_pin, harness):
                     continue
@@ -550,4 +568,5 @@ def layout(harness: Harness, show_unconnected: bool = False) -> LayoutResult:
         pin_name_w=pin_name_w,
         remote_box_w=remote_box_w,
         wire_area_w=wire_area_w,
+        active_ids=active_ids,
     )

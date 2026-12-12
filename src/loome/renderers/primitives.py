@@ -17,7 +17,7 @@ from ..model import (
     WireEndpoint,
     WireSegment,
 )
-from .builder import run_key_for_segment
+from .builder import _can_neighbor_info, _can_pair_id_for, physical_label, run_key_for_segment
 from .colors import _GROUND_STROKE, _effective_color_code
 
 # X offsets within the wire column (relative to wire_start_x)
@@ -114,49 +114,6 @@ def _can_neighbor_label(pin: Pin, harness: Harness) -> str | None:
     return f"To {label}"
 
 
-def _can_pair_id_for(pin: "Pin | None", harness: Harness) -> str | None:
-    """Return the per-pair CAN cable wire-id for *pin*'s row, or None."""
-    if pin is None or pin.shield_group is None or not pin.shield_group.single_oval:
-        return None
-    pair_ids = getattr(harness, "_can_pair_ids", None)
-    if not pair_ids:
-        return None
-    info = _can_neighbor_info(pin, harness)
-    if info is None:
-        return None
-    bus, neighbor = info
-    if neighbor is None:
-        return None
-    dev = bus.connector_for_pin(pin)
-    if dev is None:
-        return None
-    is_high = "high" in (pin.signal_name or "").lower()
-    # H pin → previous neighbor, L pin → next neighbor.
-    if is_high:
-        return pair_ids.get((id(bus), id(neighbor), id(dev)))
-    return pair_ids.get((id(bus), id(dev), id(neighbor)))
-
-
-def _can_neighbor_info(pin: Pin, harness: Harness):
-    """Return (bus, neighbor_connector | None) for a CAN pin, or None if not CAN."""
-    if pin is None or pin.shield_group is None or not pin.shield_group.single_oval:
-        return None
-    for bus in harness.can_buses:
-        if not bus.covers_pin(pin):
-            continue
-        dev = bus.connector_for_pin(pin)
-        if dev is None:
-            return (bus, None)
-        idx = bus.devices.index(dev)
-        is_high = "high" in (pin.signal_name or "").lower()
-        if is_high:
-            neighbor = bus.devices[idx - 1] if idx > 0 else None
-        else:
-            neighbor = bus.devices[idx + 1] if idx + 1 < len(bus.devices) else None
-        return (bus, neighbor)
-    return None
-
-
 # ── atomic drawing primitives ──────────────────────────────────────────────
 
 
@@ -181,11 +138,14 @@ def _draw_wire_label(
     # legacy concat of gauge + color code so unannotated diagrams still work.
     if can_id:
         label = can_id
+    elif seg.shield_group is not None and not seg.shield_group.marked:
+        label = "unlabeled"
     elif seg.wire_id:
-        wid = seg.wire_id
-        if seg.disconnect_pin is not None:
+        wid = physical_label(harness, seg, local_pin) if harness else None
+        if wid is None and seg.disconnect_pin is not None:
+            wid = seg.wire_id
             wid = wid + ("A" if local_pin is seg.end_a else "B")
-        label = wid
+        label = wid or seg.wire_id
     else:
         color_code = (
             color_code_override if color_code_override is not None else _effective_color_code(seg, psp or {}, colored)

@@ -2,7 +2,8 @@ from .bundles import Breakout, Bundle
 from .buses import CanBusLine
 from .components.switches import DPDT, DPST, SPDT, SPST
 from .disconnects import Disconnect, DisconnectPin
-from .harness import Harness
+from .fabrication import FabricationPlan, plan_fabrication
+from .harness import Harness, ResolvedGraph
 from .model import (
     BusBar,
     CBBusBar,
@@ -25,8 +26,18 @@ from .model import (
     WireSegment,
 )
 from .ports import ARINC429, GPIO, HSDB, RS232, CanBus, DifferentialPair, Port, Thermocouple
+from .spec import SpecLoadError, load_spec
+from .validation import Diagnostic, validate
+from .wire_ids import assign_wire_ids
 
 __all__ = [
+    "Diagnostic",
+    "FabricationPlan",
+    "SpecLoadError",
+    "assign_wire_ids",
+    "load_spec",
+    "plan_fabrication",
+    "validate",
     "ARINC429",
     "Breakout",
     "DrainSpec",
@@ -51,6 +62,7 @@ __all__ = [
     "GPIO",
     "GroundSymbol",
     "Harness",
+    "ResolvedGraph",
     "HSDB",
     "OffPageReference",
     "Pin",

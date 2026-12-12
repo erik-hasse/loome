@@ -72,7 +72,51 @@ Rendered output (`examples/minimal.svg`):
 Every subcommand takes a spec file as its first positional argument. The spec must assign a `Harness` instance to a module-level variable named `harness`.
 
 Commands read an existing `<spec>.wires.yaml` sidecar when present so wire IDs stay stable, but they do not update that
-file unless `--write-wire-ids` is passed.
+file unless `--write-wire-ids` is passed. Specs run as trusted Python code with access to your files and environment.
+Only run specs and imported modules you trust. The loader supplies `__file__`, `__name__` and sibling imports.
+
+### Using the library
+
+```python
+from pathlib import Path
+from loome import assign_wire_ids, load_spec, validate
+
+path = Path("examples/minimal.py")
+harness = load_spec(path)
+assignment = assign_wire_ids(harness, path, persist=False)
+graph = assignment.plan.graph
+for label, run in assignment.plan.runs():
+    print(label, run.from_label, run.to_label)
+for issue in validate(harness):
+    print(issue.code, issue.message)
+```
+
+`load_spec` autodetects objects and raises `SpecLoadError` on load failures. `harness.resolve()` binds disconnects
+and returns a `ResolvedGraph`. Use `graph.connections_for(pin)` to query effective wiring and
+`graph.instances_for(class_pin)` to look up instances using a class connection. The index references the DSL
+objects. After changing the spec, resolve and assign again. `plan_fabrication(harness)` builds a fresh
+`FabricationPlan` from assigned IDs. `plan.labels_for_segment(segment)` returns its run IDs in endpoint order.
+
+The Python API writes a sidecar by default when given a path. Use `persist=False` for preview, or pass
+`None` as the path to work entirely in memory. Duplicate fingerprints, including parallel wires with identical
+endpoints, and colliding IDs are rejected. Sidecar writes use atomic replacement.
+
+### Installed N14EV wing labels
+
+The Axis and G3X registries each include the entire harness. Run the two examples with `--check-wire-ids`
+and run `uv run pytest tests/test_as_built.py` before accepting changes to either registry.
+The fixtures record the wing endpoints, disconnect pin assignments and split-wire directions independently.
+Review changes against the installed harness before updating these fixtures.
+
+| Connection | Installed label |
+|---|---|
+| Left Wing Root pin 5 to pitot signal | `AD22W18B` |
+| Left landing light ground | `LGHT14B18` |
+| Right landing light ground | `LGHT14B19` |
+| OAT probe cable | Unlabeled. `AD22SH20` is the tracking ID. |
+
+Use `Shield(marked=False)` for an unmarked cable. The cut list and termination report retain tracking IDs
+and leave the printable `label` blank. The schematic identifies the cable as unlabeled.
 
 ### `loome render <spec>`
 
@@ -83,14 +127,16 @@ Renders a schematic SVG showing all components, connectors, pins, and wire conne
 | `-o / --output` | `out.svg` | Output SVG path |
 | `--no-color` | off | Render wires in monochrome |
 | `--show-unconnected` | off | Include unconnected pins |
-| `--builder` | off | Add builder-mode wire toggles, progress, and YAML export |
+| `--builder` | off | Add builder-mode wire toggles, progress, and JSON import/export |
 | `--write-wire-ids` | off | Update `<spec>.wires.yaml` with generated wire IDs |
 | `--check-wire-ids` | off | Fail if generated wire IDs would update `<spec>.wires.yaml` |
 
 When `-o` points to a directory, `render` writes one SVG per component. In builder mode it also writes `index.html` with
-component navigation, progress, and export controls around the embedded SVGs. Builder state is stored in browser
-`localStorage`; use `Export YAML` to download a ready sidecar file for wires marked run. The downloaded filename matches
-the expected `<spec>.wires.yaml` sidecar name.
+component navigation and a searchable checklist. Every physical run can be toggled from the checklist, including
+wires hidden from the drawing. Disconnect sides have separate checkboxes. The browser saves progress locally.
+Use **Export progress** to save `<spec>.progress.json`. **Import progress** merges completed runs for a matching
+plan. Older builder YAML files contain wire identities and cannot restore side-specific progress.
+The new progress format has a separate storage key, so previous browser sessions do not automatically carry over.
 
 ### `loome bundle <spec>`
 
@@ -110,7 +156,7 @@ Emits a bill of materials: wires (by gauge and color), connectors, and terminals
 | Flag | Default | Description |
 |------|---------|-------------|
 | `-o / --output` | stdout | Output file |
-| `--format` | `md` | `md` or `csv` |
+| `--format` | `md` | `md`, `csv` or `json` |
 | `--write-wire-ids` | off | Update `<spec>.wires.yaml` with generated wire IDs |
 | `--check-wire-ids` | off | Fail if generated wire IDs would update `<spec>.wires.yaml` |
 
@@ -121,17 +167,38 @@ Emits a fuse/circuit-breaker schedule listing what each protective device feeds.
 | Flag | Default | Description |
 |------|---------|-------------|
 | `-o / --output` | stdout | Output file |
-| `--format` | `md` | `md` or `csv` |
+| `--format` | `md` | `md`, `csv` or `json` |
 | `--write-wire-ids` | off | Update `<spec>.wires.yaml` with generated wire IDs |
 | `--check-wire-ids` | off | Fail if generated wire IDs would update `<spec>.wires.yaml` |
 
 ### `loome validate <spec>`
 
-Checks bundle topology and exits non-zero when wire lengths cannot be resolved.
+Checks bundle topology, duplicate component labels, active pin numbers, scoped terminal IDs and disconnected
+standalone terminals. Use `--format json` for diagnostic codes, severity and messages. Any diagnostic gives a
+nonzero exit status. The N14EV examples intentionally leave bundle routing incomplete, so their CAN coverage
+warnings remain visible. A successful check does not establish electrical suitability.
 
 Supports `--write-wire-ids` and `--check-wire-ids`.
 
 ---
+
+### Fabrication and comparison reports
+
+```bash
+loome cut-list my_harness.py -o cuts.csv
+loome terminations my_harness.py --format json -o terminations.json
+loome netlist my_harness.py -o netlist.json
+loome diff old.py new.py -o changes.json
+```
+
+- `cut-list` and `terminations` accept `--format csv` (default) or `--format json`. The former emits one
+  row per physical run, the latter one per termination, including unused pins and local connections.
+  Use the `label` column for printing. A blank or null length is unresolved. Lengths include routed legs
+  and trunk distances without manufacturing allowances. CAN trunk distances remain available separately.
+- `netlist` exports versioned JSON with component, connector, pin, splice, terminal, segment, disconnect,
+  CAN, bundle and run records. Entity keys are local to the export.
+- `diff` compares physical run IDs across two trusted specs, reporting additions, removals and changed fields
+  as JSON. Keep each revision with its own registry for a meaningful comparison. The command is read-only.
 
 ## Defining components
 

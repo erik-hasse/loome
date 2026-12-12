@@ -1,7 +1,14 @@
 from __future__ import annotations
 
+from collections import defaultdict
+from collections.abc import Mapping
 from dataclasses import dataclass, field
-from typing import Generator
+from pathlib import Path
+from types import MappingProxyType
+from typing import TYPE_CHECKING, Generator, NamedTuple
+
+if TYPE_CHECKING:
+    from .wire_ids import WireIdAssignment
 
 from ._internal.endpoints import endpoint_description
 from ._internal.shields import segment_shield_groups
@@ -52,6 +59,29 @@ def _traversable_terminal(terminal: Terminal, root_terminal_ids: set[int]) -> bo
     return not isinstance(terminal, OffPageReference) or id(terminal) in root_terminal_ids
 
 
+class PinBinding(NamedTuple):
+    component: Component
+    connector: str | None
+    pin: Pin
+    effective: Pin
+
+
+@dataclass(frozen=True)
+class ResolvedGraph:
+    """Read-only connectivity index. Rebuild after editing the source DSL objects."""
+
+    segments: tuple[WireSegment, ...]
+    pins: tuple[PinBinding, ...]
+    adjacency: Mapping[int, tuple[WireSegment, ...]]
+    instances: Mapping[int, tuple[Pin, ...]]
+
+    def connections_for(self, endpoint: object) -> tuple[WireSegment, ...]:
+        return self.adjacency.get(id(endpoint), ())
+
+    def instances_for(self, endpoint: object) -> tuple[Pin, ...]:
+        return self.instances.get(id(endpoint), ())
+
+
 @dataclass
 class Harness:
     """A collection of components, splices, and terminals wired together.
@@ -75,6 +105,12 @@ class Harness:
     fuse_blocks: list[FuseBlock] = field(default_factory=list)
     cb_banks: list[CircuitBreakerBank] = field(default_factory=list)
     disconnects: list[Disconnect] = field(default_factory=list)
+
+    _wire_id_assignment: WireIdAssignment | None = field(default=None, init=False, repr=False, compare=False)
+    _can_pair_ids: dict[tuple[int, int, int], str] = field(default_factory=dict, init=False, repr=False, compare=False)
+    _preview_wire_ids: tuple[Path | None, dict[str, tuple[str, str]]] = field(
+        default_factory=lambda: (None, {}), init=False, repr=False, compare=False
+    )
 
     def __post_init__(self) -> None:
         for component in self.components:
@@ -365,24 +401,25 @@ class Harness:
             can_b = any(isinstance(seg.end_b, Pin) and bus.covers_pin(seg.end_b) for bus in self.can_buses)
             if can_a or can_b:
                 continue
-            if seg.disconnect_pin is not None:
-                disc = seg.disconnect_pin._disconnect
-                desc = _describe_endpoint(seg.end_a) + " ↔ " + _describe_endpoint(seg.end_b)
-                for side, bundle in (("a", bundle_a), ("b", bundle_b)):
-                    if bundle is None:
-                        continue  # endpoint unattached — separately reported below
-                    if disc is not None and bundle.attachment_for(disc) is None:
-                        warnings.append(
-                            f"wire {desc}: disconnect {disc.id!r} not attached in "
-                            f"bundle {bundle.name!r} (side-{side} cannot resolve length)"
-                        )
-                continue
             if att_a is None and att_b is None:
                 continue  # both unattached — not a bundle concern
             if att_a is None or att_b is None:
                 warnings.append(
                     f"wire {_describe_endpoint(seg.end_a)} ↔ {_describe_endpoint(seg.end_b)}: one end unattached"
                 )
+            if seg.disconnect_pin is not None:
+                disc = seg.disconnect_pin._disconnect
+                desc = _describe_endpoint(seg.end_a) + " ↔ " + _describe_endpoint(seg.end_b)
+                for side, bundle in (("a", bundle_a), ("b", bundle_b)):
+                    if bundle is None:
+                        continue
+                    if disc is not None and bundle.attachment_for(disc) is None:
+                        warnings.append(
+                            f"wire {desc}: disconnect {disc.id!r} not attached in "
+                            f"bundle {bundle.name!r} (side-{side} cannot resolve length)"
+                        )
+                continue
+            if att_a is None or att_b is None:
                 continue
             if att_a.breakout.bundle is not att_b.breakout.bundle:
                 warnings.append(
@@ -456,35 +493,69 @@ class Harness:
         This allows multi-instance components to define per-instance wiring while
         single-instance components can rely on the class-level spec.
         """
+        result = self._effective_segments()
+        active_ids = {id(seg) for seg in result}
         for disc in self.disconnects:
-            disc.resolve(self)
+            disc.resolve(self, _active_ids=active_ids)
+        return result
+
+    def resolve(self) -> ResolvedGraph:
+        """Bind pending disconnects and index effective connections for read-only queries."""
+        segments = tuple(self.segments())
+        pins = tuple(self._pin_bindings())
+        adjacency = defaultdict(list)
+        instances = defaultdict(list)
+        for segment in segments:
+            for key in {id(segment.end_a), id(segment.end_b)}:
+                adjacency[key].append(segment)
+        for binding in pins:
+            instances[id(binding.effective)].append(binding.pin)
+            adjacency[id(binding.pin)] = adjacency[id(binding.effective)]
+        return ResolvedGraph(
+            segments,
+            pins,
+            MappingProxyType({key: tuple(items) for key, items in adjacency.items()}),
+            MappingProxyType({key: tuple(items) for key, items in instances.items()}),
+        )
+
+    def _pin_bindings(self):
+        for comp in self.components:
+            owners = [(None, comp, Component), *((name, conn, Connector) for name, conn in comp._connectors.items())]
+            for name, owner, base in owners:
+                seen = set()
+                for attr, class_pin in _iter_class_pins(type(owner), base):
+                    pin = getattr(owner, attr, None)
+                    if isinstance(pin, Pin) and id(pin) not in seen:
+                        seen.add(id(pin))
+                        yield PinBinding(comp, name, pin, pin if pin._connections else class_pin)
+
+    def _effective_segments(self) -> list[WireSegment]:
+        pins: list[Pin] = []
+        overridden: set[int] = set()
+        fallback: set[int] = set()
+        for comp, name, pin, effective in self._pin_bindings():
+            if effective is pin:
+                owner = comp if name is None else comp._connectors[name]
+                overridden.add(id(getattr(type(owner), pin._attr_name)))
+            else:
+                fallback.add(id(effective))
+            pins.append(effective)
+
+        # Class wires are shared by all instances that still use the fallback.
+        # Filter at collection so a splice or the opposite pin can't restore
+        # a segment whose class endpoint has been overridden everywhere.
+        inactive = overridden - fallback
         seen: set[int] = set()
-        result = []
+        result: list[WireSegment] = []
 
         def _collect(pin_or_splice):
             for seg in pin_or_splice._connections:
-                if id(seg) not in seen:
+                if id(seg) not in seen and id(seg.end_a) not in inactive and id(seg.end_b) not in inactive:
                     seen.add(id(seg))
                     result.append(seg)
 
-        for comp in self.components:
-            for attr_name, class_pin in _iter_class_pins(type(comp), Component):
-                inst_pin = getattr(comp, attr_name, None)
-                if isinstance(inst_pin, Pin) and inst_pin._connections:
-                    _collect(inst_pin)
-                else:
-                    _collect(class_pin)
-
-            for conn_name, conn in comp._connectors.items():
-                for attr_name, class_pin in _iter_class_pins(type(conn), Connector):
-                    inst_pin = getattr(conn, attr_name, None)
-                    if isinstance(inst_pin, Pin) and inst_pin._connections:
-                        _collect(inst_pin)  # instance-level overrides
-                    else:
-                        _collect(class_pin)  # fall back to class-level
-
-        for splice in self.splice_nodes:
-            _collect(splice)
+        for endpoint in (*pins, *self.splice_nodes):
+            _collect(endpoint)
 
         for terminal in self.terminals:
             for seg in terminal._connections:

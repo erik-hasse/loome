@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import re
 import subprocess
 import sys
@@ -281,18 +282,19 @@ def test_cli_builder_render_directory_outputs_index_and_metadata(tmp_path: Path)
     assert "data-seg-id" in svg
     assert "loome-builder-progress" in html
     assert "loome-builder-progress-fill" in html
-    assert "loome-builder-export-yaml" in html
-    assert "bundle_spec.wires.yaml" in html
+    assert "loome-builder-export-progress" in html
+    assert "bundle_spec.progress.json" in html
     assert "const BUILDER_SINGLE_PAGE = false;" in html
     assert "builder-state.json" not in html
-    assert "function exportYaml()" in html
+    assert "loome-builder-import-progress" in html
+    assert "loome-builder-checklist" in html
     assert "<svg" in html
     assert "contentDocument" not in html
     assert "<object" not in html
     assert '<select id="loome-builder-component"' in html
     assert '<option value="Load">Load</option>' in html
-    assert "--builder-jump-offset:88px" in html
-    assert ".component-view{padding-bottom:calc(100vh - var(--builder-toolbar-h) - var(--builder-jump-offset))}" in html
+    assert "--builder-jump-offset: 88px" in html
+    assert "calc(100cqh - var(--builder-jump-offset))" in html
     assert "<nav>" not in html
     assert "event.target.closest('a.pin-link')" in html
     assert "BUILDER_PIN_INDEX" in html
@@ -338,7 +340,7 @@ def test_cli_builder_splits_disconnect_sides(tmp_path: Path):
     assert '"run_key": "' in html
     assert '-a"' in html
     assert '-b"' in html
-    assert "return BUILDER_ENTRIES.map(entry => entry.run_key)" in html
+    assert "BUILDER_ENTRIES.map(entry => entry.run_key)" in html
 
     harness = _load_harness(spec, persist_wire_ids=False)
     entry_keys = {entry["run_key"] for entry in builder_entries_for_script(harness)}
@@ -406,3 +408,30 @@ def test_builder_entry_count_matches_bom_rows_for_n14ev_examples(repo_root: Path
     for svg_path in output_dir.glob("*.svg"):
         svg_keys.update(re.findall(r'data-seg-id="([^"]+)"', svg_path.read_text()))
     assert svg_keys <= entry_keys
+
+
+def test_reports_and_revision_comparison(tmp_path):
+    spec = _write_bundle_spec(tmp_path)
+    for command, field in [
+        ("cut-list", "runs"),
+        ("terminations", "terminations"),
+        ("bom", "wires"),
+        ("fuses", "entries"),
+        ("netlist", "segments"),
+    ]:
+        flags = [] if command == "netlist" else ["--format", "json"]
+        result = _run_cli(command, str(spec), *flags)
+        assert result.returncode == 0, result.stderr
+        assert field in json.loads(result.stdout)
+    diff = _run_cli("diff", str(spec), str(spec))
+    assert diff.returncode == 0, diff.stderr
+    assert all(not json.loads(diff.stdout)[key] for key in ("added", "removed", "changed"))
+
+
+def test_directory_collision_preflight(tmp_path):
+    spec = _write_bundle_spec(tmp_path)
+    spec.write_text(spec.read_text().replace('"Source"', '"Radio 1"').replace('"Load"', '"Radio-1"'))
+    output = tmp_path / "schematics"
+    result = _run_cli("render", str(spec), "-o", str(output))
+    assert "filename collision" in result.stderr
+    assert not list(output.glob("*.svg"))

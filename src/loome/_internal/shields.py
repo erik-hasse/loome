@@ -56,7 +56,8 @@ def segment_source_shield_group(seg: WireSegment) -> ShieldGroup | None:
 
 def segments_for_shield(sg: ShieldGroup, all_segments: list[WireSegment]) -> list[WireSegment]:
     if sg.segments:
-        return list(sg.segments)
+        active_ids = {id(seg) for seg in all_segments}
+        return [seg for seg in sg.segments if id(seg) in active_ids]
     return [seg for seg in all_segments if segment_source_shield_group(seg) is sg]
 
 

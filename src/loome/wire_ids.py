@@ -22,8 +22,11 @@ section so a rename can be recovered by hand.
 from __future__ import annotations
 
 import hashlib
+import json
 from dataclasses import dataclass
 from pathlib import Path
+from stat import S_IMODE
+from tempfile import NamedTemporaryFile
 from typing import TYPE_CHECKING
 
 import yaml
@@ -38,6 +41,7 @@ from ._internal.shields import (
 from ._internal.systems import DEFAULT_SYSTEM
 from ._internal.systems import require_system as _require_system
 from ._internal.systems import resolve_system as _resolve_system
+from .fabrication import FabricationPlan, plan_fabrication
 from .model import (
     Pin,
     ShieldGroup,
@@ -70,6 +74,7 @@ class WireIdAssignment:
     entries: list[WireIdEntry]
     orphans: list[WireIdEntry]
     sidecar_path: Path | None
+    plan: FabricationPlan
     changed: bool = False
 
 
@@ -130,10 +135,6 @@ def _format_color(seg: WireSegment) -> str:
     return (seg.effective_color or "W")[:2]
 
 
-def _format_id(system: str, gauge_str: str, color_str: str, nn: int) -> str:
-    return f"{system}{gauge_str}{color_str}{nn:02d}"
-
-
 # ── sidecar I/O ────────────────────────────────────────────────────────────
 
 
@@ -141,27 +142,64 @@ def _sidecar_path(spec_path: Path) -> Path:
     return spec_path.with_suffix(".wires.yaml")
 
 
-def _load_sidecar(path: Path) -> tuple[dict[str, _Entry], list[_Entry]]:
-    if not path.exists():
-        return {}, []
-    data = yaml.safe_load(path.read_text()) or {}
-    by_fp: dict[str, _Entry] = {}
-    for raw in data.get("wires", []) or []:
-        e = _Entry(
-            id=raw["id"], fingerprint=raw["fingerprint"], system=raw.get("system", ""), kind=raw.get("kind", "segment")
-        )
-        by_fp[e.fingerprint] = e
-    orphans = [
-        _Entry(
-            id=raw["id"], fingerprint=raw["fingerprint"], system=raw.get("system", ""), kind=raw.get("kind", "segment")
-        )
-        for raw in (data.get("orphans") or [])
-    ]
-    return by_fp, orphans
+def _validate_entries(entries: list[_Entry], source: str) -> None:
+    fingerprints: set[str] = set()
+    owner_by_id: dict[str, str] = {}
+    for entry in entries:
+        if entry.fingerprint in fingerprints:
+            raise ValueError(f"Duplicate wire fingerprint {entry.fingerprint!r} in {source}")
+        if entry.id and entry.id in owner_by_id:
+            raise ValueError(
+                f"Duplicate wire ID {entry.id!r} in {source}: {owner_by_id[entry.id]!r} and {entry.fingerprint!r}"
+            )
+        fingerprints.add(entry.fingerprint)
+        if entry.id:
+            owner_by_id[entry.id] = entry.fingerprint
 
 
-def _write_sidecar(path: Path, wires: list[_Entry], orphans: list[_Entry]) -> None:
-    path.write_text(_dump_sidecar_text(wires, orphans))
+def _load_sidecar(data: str, path: Path) -> tuple[list[_Entry], list[_Entry]]:
+    try:
+        decoded = yaml.safe_load(data) if data.strip() else {}
+    except yaml.YAMLError as exc:
+        raise ValueError(f"Invalid wire registry {path}: {exc}") from exc
+    if not isinstance(decoded, dict) or decoded.get("version", 1) != 1 or (decoded and "wires" not in decoded):
+        raise ValueError(f"Invalid or unsupported wire registry {path}")
+
+    def entries(key: str) -> list[_Entry]:
+        records = decoded.get(key)
+        if records is None:
+            return []
+        if not isinstance(records, list):
+            raise ValueError(f"Invalid {key} list in {path}")
+        result = []
+        for index, raw in enumerate(records, 1):
+            if (
+                not isinstance(raw, dict)
+                or not all(isinstance(raw.get(field), str) and raw[field].strip() for field in ("id", "fingerprint"))
+                or not isinstance(raw.get("system", ""), str)
+                or raw.get("kind", "segment") not in ("segment", "shield", "canbus")
+            ):
+                raise ValueError(f"Invalid {key} entry {index} in {path}")
+            result.append(_Entry(raw["id"], raw["fingerprint"], raw.get("system", ""), raw.get("kind", "segment")))
+        return result
+
+    wires, orphans = entries("wires"), entries("orphans")
+    _validate_entries(wires + orphans, str(path))
+    return wires, orphans
+
+
+def _write_sidecar(path: Path, data: str) -> None:
+    temporary = None
+    try:
+        with NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as stream:
+            temporary = Path(stream.name)
+            stream.write(data)
+        if path.exists():
+            temporary.chmod(S_IMODE(path.stat().st_mode))
+        temporary.replace(path)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
 
 
 def _dump_sidecar_text(wires: list[_Entry], orphans: list[_Entry]) -> str:
@@ -174,11 +212,6 @@ def _dump_sidecar_text(wires: list[_Entry], orphans: list[_Entry]) -> str:
         "orphans": _dump(orphans),
     }
     return yaml.safe_dump(data, sort_keys=False)
-
-
-def _sidecar_would_change(path: Path, wires: list[_Entry], orphans: list[_Entry]) -> bool:
-    current = path.read_text() if path.exists() else ""
-    return current != _dump_sidecar_text(wires, orphans)
 
 
 def _run_key(kind: str, fingerprint: str) -> str:
@@ -195,18 +228,29 @@ def _public_entry(entry: _Entry) -> WireIdEntry:
     )
 
 
-def harness_builder_key(harness: "Harness", entries: list[WireIdEntry]) -> str:
+def harness_builder_key(
+    harness: "Harness", entries: list[WireIdEntry], physical_entries: list[dict] | None = None
+) -> str:
     """Return a stable key for localStorage/exported builder state."""
     labels = [getattr(component, "label", type(component).__name__) for component in harness.components]
-    body = "\n".join([harness.name, *sorted(labels), *sorted(entry.run_key for entry in entries)])
-    return hashlib.sha256(body.encode("utf-8")).hexdigest()[:16]
+    body = [harness.name, *sorted(labels), *sorted(entry.run_key for entry in entries)]
+    if physical_entries is not None:
+        body.extend(sorted(json.dumps(entry, sort_keys=True) for entry in physical_entries))
+    return hashlib.sha256("\n".join(body).encode("utf-8")).hexdigest()[:16]
 
 
-# ── shield-group → member-segments ─────────────────────────────────────────
+@dataclass
+class _Run:
+    entry: _Entry
+    prefix: str
+    segments: tuple[WireSegment, ...] = ()
+    shield: ShieldGroup | None = None
+    can_pair: tuple[int, int, int] | None = None
 
 
-def _members_for_shield(sg: ShieldGroup, all_segments: list[WireSegment]) -> list[WireSegment]:
-    return segments_for_shield(sg, all_segments)
+def _segment_override(seg: WireSegment) -> str:
+    assigned, original = seg._assigned_wire_id
+    return original if seg.wire_id == assigned else seg.wire_id
 
 
 # ── main entry point ───────────────────────────────────────────────────────
@@ -233,72 +277,42 @@ def assign_wire_ids(
     sidecar = _sidecar_path(spec_path) if spec_path else None
     if persist is None:
         persist = sidecar is not None
-    by_fp, orphans = _load_sidecar(sidecar) if sidecar else ({}, [])
+    current = sidecar.read_text(encoding="utf-8") if sidecar and sidecar.exists() else ""
+    wires, orphans = _load_sidecar(current, sidecar) if sidecar else ([], [])
+    by_fp = {entry.fingerprint: entry for entry in wires + orphans}
+    reserved_ids = {entry.id: entry.fingerprint for entry in by_fp.values()}
     default_system = getattr(harness, "default_system", DEFAULT_SYSTEM)
 
     next_nn: dict[str, int] = {}
-    for entry in list(by_fp.values()) + orphans:
+    for entry in by_fp.values():
         nn = _extract_nn(entry.id)
-        if nn is None:
-            continue
-        next_nn[entry.system] = max(next_nn.get(entry.system, 0), nn)
+        if nn is not None:
+            next_nn[entry.system] = max(next_nn.get(entry.system, 0), nn)
 
-    used_fps: set[str] = set()
-    new_wires: list[_Entry] = []
-
-    all_segments = harness.segments()
-
-    # Pre-compute shield-group memberships and reserve their member segments
-    # so we don't double-assign a per-segment ID to a shielded conductor.
-    shield_members: dict[int, list[WireSegment]] = {}
+    runs: list[_Run] = []
+    graph = harness.resolve()
+    all_segments = list(graph.segments)
     shielded_seg_ids: set[int] = set()
+    seen_sg: set[int] = set()
     for sg in harness.shield_groups:
-        if sg.single_oval:
-            continue  # CAN buses are handled separately by the BOM/renderer; skip.
+        if sg.single_oval or id(sg) in seen_sg:
+            continue
+        seen_sg.add(id(sg))
         members = segments_for_shield(sg, all_segments)
         if not members:
             continue
-        shield_members[id(sg)] = members
-        for s in members:
-            shielded_seg_ids.add(id(s))
-
-    # ── 1) assign / preserve shield-group IDs ─────────────────────────────
-    seen_sg: set[int] = set()
-    for sg in harness.shield_groups:
-        if id(sg) in seen_sg or id(sg) not in shield_members:
-            continue
-        seen_sg.add(id(sg))
-        members = shield_members[id(sg)]
+        shielded_seg_ids.update(map(id, members))
         fp = fingerprint_shield(sg, members)
         system = _resolve_shield_system(sg, members, default_system)
-        gauge = _dominant_gauge(members)
-        gauge_str = _format_gauge(gauge)
-        existing = by_fp.get(fp)
-        explicit_label = sg.label.strip() if sg.label else ""
-        if explicit_label:
-            wid = explicit_label  # user-provided label acts like an override
-            if existing is not None:
-                used_fps.add(fp)
-        elif existing is not None:
-            wid = existing.id
-            used_fps.add(fp)
-        else:
-            nn = next_nn.get(system, 0) + 1
-            if nn > 99:
-                raise ValueError(f"system {system!r} would exceed 99 wires; split it into multiple systems")
-            next_nn[system] = nn
-            wid = _format_id(system, gauge_str, "SH", nn)
-        sg.wire_id = wid  # type: ignore[attr-defined]
-        for seg in members:
-            seg.wire_id = wid
-        new_wires.append(_Entry(id=wid, fingerprint=fp, system=system, kind="shield"))
+        gauge_str = _format_gauge(_dominant_gauge(members))
+        entry = _Entry(sg.label.strip() if sg.label else "", fp, system, "shield")
+        runs.append(_Run(entry, f"{system}{gauge_str}SH", tuple(members), shield=sg))
 
     # ── 1b) CAN bus cables: one ID per adjacent device pair ─────────────
     # CAN segments are shared at the class level (one H / one L segment for
     # the whole bus regardless of device count), so we don't assign IDs to
     # underlying segments — we just compute one ID per (bus, adjacent-pair)
     # for BOM rows and renderer labels.
-    can_pair_ids: dict[tuple[int, int, int], str] = {}  # (cbl_id, dev_a_id, dev_b_id) → wire_id
 
     # Mark every segment touching a CAN-bus pin as "shielded" for ID purposes,
     # whether or not the port appears on a CanBusLine. CAN ports auto-connect
@@ -335,72 +349,102 @@ def assign_wire_ids(
             label_b = label_b.label if label_b is not None else type(dev_b).__name__
             fp = f"canbus:{cbl.name}:{label_a}->{label_b}"
 
-            existing = by_fp.get(fp)
-            if existing is not None:
-                wid = existing.id
-                used_fps.add(fp)
-            else:
-                nn = next_nn.get(system, 0) + 1
-                if nn > 99:
-                    raise ValueError(f"system {system!r} would exceed 99 wires; split it into multiple systems")
-                next_nn[system] = nn
-                wid = _format_id(system, gauge_str, "SH", nn)
-            can_pair_ids[(id(cbl), id(dev_a), id(dev_b))] = wid
-            new_wires.append(_Entry(id=wid, fingerprint=fp, system=system, kind="canbus"))
+            entry = _Entry("", fp, system, "canbus")
+            runs.append(_Run(entry, f"{system}{gauge_str}SH", can_pair=(id(cbl), id(dev_a), id(dev_b))))
 
-    # Stash on harness for BOM / renderer consumption.
-    harness._can_pair_ids = can_pair_ids  # type: ignore[attr-defined]
-
-    # ── 2) assign / preserve per-segment IDs ──────────────────────────────
     for seg in all_segments:
-        if id(seg) in shielded_seg_ids:
-            continue  # already inherits the shield-group ID
-        if _is_local_segment(seg):
-            continue  # straps, local grounds, shield drain stubs — no ID, no BOM row
+        if id(seg) in shielded_seg_ids or _is_local_segment(seg):
+            continue
         fp = fingerprint_segment(seg)
         system = _require_system(seg, default_system)
-        gauge_str = _format_gauge(seg.gauge)
-        color_str = _format_color(seg)
-        existing = by_fp.get(fp)
-        if seg.wire_id:
-            wid = seg.wire_id  # user override
-            if existing is not None:
-                used_fps.add(fp)
-        elif existing is not None:
-            wid = existing.id
-            used_fps.add(fp)
-        else:
-            nn = next_nn.get(system, 0) + 1
+        entry = _Entry(_segment_override(seg), fp, system, "segment")
+        runs.append(_Run(entry, f"{system}{_format_gauge(seg.gauge)}{_format_color(seg)}", (seg,)))
+
+    new_wires = [run.entry for run in runs]
+    _validate_entries(new_wires, "harness")
+    for entry in new_wires:
+        existing = by_fp.get(entry.fingerprint)
+        if not entry.id and existing is not None:
+            entry.id = existing.id
+        if not entry.id:
+            continue
+        owner = reserved_ids.get(entry.id)
+        if owner is not None and owner != entry.fingerprint:
+            raise ValueError(f"Duplicate wire ID {entry.id!r}: {owner!r} and {entry.fingerprint!r}")
+        reserved_ids[entry.id] = entry.fingerprint
+
+    # Retain compatible preview IDs when assigning the same harness again.
+    previous_path, previous_ids = harness._preview_wire_ids
+    if previous_path != sidecar:
+        previous_ids = {}
+    preview_ids = {}
+    for run in runs:
+        entry = run.entry
+        if entry.id:
+            continue
+        prev_id, prev_prefix = previous_ids.get(entry.fingerprint, ("", ""))
+        if prev_prefix == run.prefix and prev_id not in reserved_ids:
+            entry.id = prev_id
+            reserved_ids[prev_id] = entry.fingerprint
+            next_nn[entry.system] = max(next_nn.get(entry.system, 0), int(prev_id[len(run.prefix) :]))
+            preview_ids[entry.fingerprint] = (entry.id, run.prefix)
+
+    for run in runs:
+        entry = run.entry
+        while not entry.id:
+            nn = next_nn.get(entry.system, 0) + 1
             if nn > 99:
-                raise ValueError(f"system {system!r} would exceed 99 wires; split it into multiple systems")
-            next_nn[system] = nn
-            wid = _format_id(system, gauge_str, color_str, nn)
-        seg.wire_id = wid
-        new_wires.append(_Entry(id=wid, fingerprint=fp, system=system, kind="segment"))
+                raise ValueError(f"system {entry.system!r} would exceed 99 wires; split it into multiple systems")
+            next_nn[entry.system] = nn
+            candidate = f"{run.prefix}{nn:02d}"
+            if candidate not in reserved_ids:
+                entry.id = candidate
+                reserved_ids[candidate] = entry.fingerprint
+                preview_ids[entry.fingerprint] = (candidate, run.prefix)
 
-    # ── 3) anything in by_fp we never matched → orphan ────────────────────
-    new_orphans = list(orphans)
-    new_orphan_ids = {e.id for e in new_orphans}
-    for fp, entry in by_fp.items():
-        if fp in used_fps:
-            continue
-        if entry.id in new_orphan_ids:
-            continue
-        new_orphans.append(entry)
+    segment_ids = {id(seg): run.entry.id for run in runs for seg in run.segments}
+    shield_ids = {id(run.shield): run.entry.id for run in runs if run.shield is not None}
+    can_pair_ids = {run.can_pair: run.entry.id for run in runs if run.can_pair is not None}
+    plan = plan_fabrication(
+        harness, graph=graph, segment_ids=segment_ids, shield_ids=shield_ids, can_pair_ids=can_pair_ids
+    )
 
+    used_fps = {entry.fingerprint for entry in new_wires}
+    new_orphans = [entry for entry in orphans + wires if entry.fingerprint not in used_fps]
     changed = False
     if sidecar is not None:
-        changed = _sidecar_would_change(sidecar, new_wires, new_orphans)
+        data = _dump_sidecar_text(new_wires, new_orphans)
+        changed = current != data
         if check and changed:
             raise WireIdCheckError(f"wire ID sidecar would change: {sidecar}")
         if persist and changed:
-            _write_sidecar(sidecar, new_wires, new_orphans)
-    return WireIdAssignment(
+            _write_sidecar(sidecar, data)
+
+    # Publish IDs only after validation and any requested write succeed.
+    for run in runs:
+        wid = run.entry.id
+        if run.shield is not None:
+            run.shield.wire_id = wid
+        for seg in run.segments:
+            seg._assigned_wire_id = (wid, _segment_override(seg))
+            seg.wire_id = wid
+
+    for seg in all_segments:
+        if id(seg) not in segment_ids and seg._assigned_wire_id[0] is not None:
+            seg.wire_id = _segment_override(seg)
+            seg._assigned_wire_id = (None, "")
+
+    harness._can_pair_ids = can_pair_ids
+    harness._preview_wire_ids = (sidecar, preview_ids)
+    assignment = WireIdAssignment(
         entries=[_public_entry(e) for e in new_wires],
         orphans=[_public_entry(e) for e in new_orphans],
         sidecar_path=sidecar,
         changed=changed,
+        plan=plan,
     )
+    harness._wire_id_assignment = assignment
+    return assignment
 
 
 def _extract_nn(wire_id: str) -> int | None:

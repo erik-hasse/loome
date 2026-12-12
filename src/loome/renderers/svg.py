@@ -5,7 +5,7 @@ from pathlib import Path
 
 import drawsvg as draw
 
-from .._internal.endpoints import component_key_for_pin, connector_key_for_pin, other_endpoint
+from .._internal.endpoints import active_connections, component_key_for_pin, connector_key_for_pin, other_endpoint
 from .._internal.shields import segment_shield_for_endpoint
 from ..harness import Harness
 from ..layout.engine import MARGIN, LayoutResult, PinRowInfo
@@ -22,6 +22,7 @@ from ..model import (
     WireEndpoint,
 )
 from .assets import asset_text
+from .builder import builder_context
 from .colors import _wire_attrs
 from .context import build_render_context
 from .primitives import (
@@ -131,9 +132,9 @@ def _compute_min_term_cx(layout: LayoutResult, harness: Harness) -> float:
             continue
         for row in group.rows:
             use_pin = row.pin if row.pin._connections else row.class_pin
-            if not use_pin._connections:
+            if not row.connections:
                 continue
-            seg = use_pin._connections[0]
+            seg = row.connections[0]
             remote = other_endpoint(seg, use_pin, row.pin, row.class_pin)
             if not isinstance(remote, Terminal) or isinstance(remote, ShieldDrainTerminal):
                 continue
@@ -142,7 +143,7 @@ def _compute_min_term_cx(layout: LayoutResult, harness: Harness) -> float:
     if layout.pin_rows:
         wire_end_x = next(iter(layout.pin_rows.values())).wire_end_x
         for splice in harness.splice_nodes:
-            for seg in splice._connections:
+            for seg in active_connections(splice, layout.active_ids):
                 remote = other_endpoint(seg, splice)
                 if isinstance(remote, Terminal):
                     _check(remote.display_name(), wire_end_x)
@@ -227,13 +228,16 @@ def _rows_for_pin_endpoint(ctx, seg, endpoint: Pin) -> list[PinRowInfo]:
     matched = [ri for ri in seg_rows if ri.pin is endpoint or ri.class_pin is endpoint]
     if matched:
         return matched
-    row = ctx.rows.row_for_pin(endpoint)
-    return [row] if row is not None else []
+    return [
+        row
+        for row in (*ctx.rows.rows_for_class_pin(endpoint), *ctx.rows.rows_for_inst_pin(endpoint))
+        if any(connection is seg for connection in row.connections)
+    ]
 
 
 def _upstream_rows_for_splice(ctx, splice: SpliceNode, shielded_seg) -> list[PinRowInfo]:
     rows: list[PinRowInfo] = []
-    for other_seg in splice._connections:
+    for other_seg in active_connections(splice, ctx.active_ids):
         if other_seg is shielded_seg:
             continue
         other_ep = other_endpoint(other_seg, splice)
@@ -248,6 +252,8 @@ def _collect_segment_owned_shield_rows(sg: ShieldGroup, ctx, plan: _ShieldOvalPl
     """Adapt ``with Shield(...)`` segment ownership into a normalized oval plan."""
 
     for seg in sg.segments:
+        if ctx.active_ids is not None and id(seg) not in ctx.active_ids:
+            continue
         for endpoint, target in ((seg.end_a, plan.near_rows_by_inst), (seg.end_b, plan.far_rows_by_inst)):
             if isinstance(endpoint, Pin):
                 for row in _rows_for_pin_endpoint(ctx, seg, endpoint):
@@ -260,7 +266,7 @@ def _collect_segment_owned_shield_rows(sg: ShieldGroup, ctx, plan: _ShieldOvalPl
 def _row_connections(row: PinRowInfo, class_pin: Pin) -> list:
     if row.segment is not None:
         return [row.segment]
-    return list(row.pin._connections or class_pin._connections)
+    return row.connections
 
 
 def _row_covered_by_other_segment_shield(row: PinRowInfo, class_pin: Pin, sg: ShieldGroup) -> bool:
@@ -290,7 +296,7 @@ def _endpoint_owned_source_rows(sg: ShieldGroup, ctx) -> dict[int, list[PinRowIn
     rows_by_inst: dict[int, list[PinRowInfo]] = {}
     for pin in sg.pins:
         for row in _rows_for_shield_pin(pin, ctx):
-            if not row.pin._connections and not pin._connections:
+            if not row.connections:
                 continue
             if not _row_endpoint_owns_shield(row, pin, sg):
                 continue
@@ -305,7 +311,7 @@ def _collect_endpoint_remote_rows(sg: ShieldGroup, ctx, source_rows_by_inst: dic
     included_inst_pins: set[int] = {id(row.pin) for rows in source_rows_by_inst.values() for row in rows}
 
     def _add_remote_for_source(src_pin: Pin, source_key: int) -> None:
-        for seg in src_pin._connections:
+        for seg in active_connections(src_pin, ctx.active_ids):
             if seg.shield_group is not None and seg.shield_group is not sg:
                 continue
             remote = other_endpoint(seg, src_pin)
@@ -477,8 +483,11 @@ def render(
     When *component* is provided only that component's section is drawn and the
     SVG canvas is sized to fit it — useful for per-component output.
     """
-    old_builder_enabled = getattr(harness, "_builder_enabled", None)
-    harness._builder_enabled = builder  # type: ignore[attr-defined]
+    with builder_context(harness, builder):
+        _draw_schematic(harness, layout, output_path, colored, component, builder)
+
+
+def _draw_schematic(harness, layout, output_path, colored, component, builder):
     ctx = build_render_context(harness, layout)
 
     min_term_cx = _compute_min_term_cx(layout, harness)
@@ -681,7 +690,3 @@ def render(
         output_path,
         sticky=component is None and not builder,
     )
-    if old_builder_enabled is None:
-        delattr(harness, "_builder_enabled")
-    else:
-        harness._builder_enabled = old_builder_enabled  # type: ignore[attr-defined]

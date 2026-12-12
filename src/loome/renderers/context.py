@@ -2,8 +2,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from .._internal.endpoints import other_endpoint
-from .._internal.shields import segment_shield_for_endpoint
+from .._internal.endpoints import active_connections, other_endpoint
+from .._internal.shields import segment_shield_for_endpoint, segment_shield_groups
 from ..harness import Harness
 from ..layout.engine import LayoutResult, PinRowInfo
 from ..model import Pin, ShieldGroup, SpliceNode, WireSegment
@@ -61,9 +61,26 @@ class RenderContext:
     pin_shield_palette: ShieldPalette
     shield_by_row_id: dict[int, ShieldGroup]
     shield_by_pin: dict[int, ShieldGroup]
+    active_ids: set[int] | None = None
 
     def shield_for_row(self, row: PinRowInfo) -> ShieldGroup | None:
-        return self.shield_by_row_id.get(id(row)) or self.shield_by_pin.get(id(row.class_pin))
+        shield = self.shield_by_row_id.get(id(row))
+        if shield is not None:
+            return shield
+        fallback = self.shield_by_pin.get(id(row.class_pin))
+        if fallback is None or self.active_ids is None:
+            return fallback
+        for seg in row.connections:
+            if any(group is fallback for group in segment_shield_groups(seg)):
+                return fallback
+            remote = other_endpoint(seg, row.pin, row.class_pin)
+            if isinstance(remote, SpliceNode) and any(
+                group is fallback
+                for outward in active_connections(remote, self.active_ids)
+                for group in segment_shield_groups(outward)
+            ):
+                return fallback
+        return None
 
 
 def build_render_context(harness: Harness, layout: LayoutResult) -> RenderContext:
@@ -73,7 +90,8 @@ def build_render_context(harness: Harness, layout: LayoutResult) -> RenderContex
         rows=rows,
         pin_shield_palette=palette,
         shield_by_row_id=_build_row_shields(layout),
-        shield_by_pin=_build_pin_shields(harness, rows),
+        shield_by_pin=_build_pin_shields(harness, rows, layout.active_ids),
+        active_ids=layout.active_ids,
     )
 
 
@@ -90,7 +108,7 @@ def _build_pin_shield_palette(harness: Harness, layout: LayoutResult) -> ShieldP
             src = palette.get(id(pin))
             if src is None:
                 continue
-            for seg in pin._connections:
+            for seg in active_connections(pin, layout.active_ids):
                 remote = other_endpoint(seg, pin)
                 if isinstance(remote, Pin) and id(remote) not in palette:
                     palette[id(remote)] = src
@@ -114,23 +132,25 @@ def _build_row_shields(layout: LayoutResult) -> dict[int, ShieldGroup]:
     return by_row
 
 
-def _build_pin_shields(harness: Harness, rows: RowIndex) -> dict[int, ShieldGroup]:
+def _build_pin_shields(harness: Harness, rows: RowIndex, active_ids: set[int] | None) -> dict[int, ShieldGroup]:
     by_pin: dict[int, ShieldGroup] = {}
     for sg in harness.shield_groups:
         if sg.cable_only:
             continue
         for pin in sg.pins:
             _mark_pin_and_class_row(by_pin, rows, pin, sg)
-            for seg in pin._connections:
+            for seg in active_connections(pin, active_ids):
                 remote = other_endpoint(seg, pin)
                 if isinstance(remote, Pin):
                     _mark_pin_and_class_row(by_pin, rows, remote, sg)
         for seg in sg.segments:
+            if active_ids is not None and id(seg) not in active_ids:
+                continue
             for endpoint in (seg.end_a, seg.end_b):
                 if isinstance(endpoint, Pin):
                     _mark_pin_and_class_row(by_pin, rows, endpoint, sg)
                 elif isinstance(endpoint, SpliceNode):
-                    _mark_splice_upstream_pins(by_pin, rows, endpoint, seg, sg)
+                    _mark_splice_upstream_pins(by_pin, rows, endpoint, seg, sg, active_ids)
     return by_pin
 
 
@@ -152,8 +172,9 @@ def _mark_splice_upstream_pins(
     splice: SpliceNode,
     shielded_seg: WireSegment,
     sg: ShieldGroup,
+    active_ids: set[int] | None,
 ) -> None:
-    for other_seg in splice._connections:
+    for other_seg in active_connections(splice, active_ids):
         if other_seg is shielded_seg:
             continue
         other_ep = other_endpoint(other_seg, splice)

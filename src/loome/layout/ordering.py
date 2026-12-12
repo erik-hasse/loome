@@ -50,7 +50,7 @@ Leg rules for multi-direct pins (priority order):
 
 from __future__ import annotations
 
-from .._internal.endpoints import other_endpoint
+from .._internal.endpoints import active_connections, other_endpoint
 from .._internal.shields import segment_shield_for_endpoint
 from ..model import Pin, SpliceNode, Terminal, WireSegment
 
@@ -68,7 +68,7 @@ def _pin_number_key(pin: Pin) -> tuple:
     return (0, n) if isinstance(n, int) else (1, str(n))
 
 
-def _shield_ids(class_pin: Pin, inst_pin: Pin | None) -> set[int]:
+def _shield_ids(class_pin: Pin, inst_pin: Pin | None, active_ids: set[int] | None = None) -> set[int]:
     ids: set[int] = set()
     if class_pin.shield_group is not None:
         ids.add(id(class_pin.shield_group))
@@ -77,14 +77,14 @@ def _shield_ids(class_pin: Pin, inst_pin: Pin | None) -> set[int]:
     use = _effective(class_pin, inst_pin)
     if use._drain_for is not None:
         ids.add(id(use._drain_for))
-    for seg in use._connections:
+    for seg in active_connections(use, active_ids):
         sg = segment_shield_for_endpoint(seg, use, class_pin)
         if sg is not None:
             ids.add(id(sg))
     return ids
 
 
-def _shield_order(class_pin: Pin, inst_pin: Pin | None) -> int:
+def _shield_order(class_pin: Pin, inst_pin: Pin | None, active_ids: set[int] | None = None) -> int:
     """Position within the pin's shield (drives wire color and row order).
 
     Returns the canonical wire index (0=W, 1=WB, 2=WO) for this pin so that
@@ -97,7 +97,7 @@ def _shield_order(class_pin: Pin, inst_pin: Pin | None) -> int:
         sg = use._drain_for or class_pin._drain_for
         return len(sg.segments) if sg is not None else _INF - 1
     # Connection-level shield: position by segment index in sg.segments.
-    for seg in use._connections:
+    for seg in active_connections(use, active_ids):
         sg = seg.shield_group
         if sg is None:
             continue
@@ -107,7 +107,7 @@ def _shield_order(class_pin: Pin, inst_pin: Pin | None) -> int:
     # Class-body shield with explicit port_order: use it directly.  This
     # handles RS-232 cross-connects where the receiving pin (end_b) has a
     # different class-body index than the wire it carries.
-    for seg in use._connections:
+    for seg in active_connections(use, active_ids):
         if seg.shield_group is None and seg.port_order is not None:
             return seg.port_order
     # Class-body shield: own index in sg.pins.
@@ -161,15 +161,15 @@ def segment_target_key(seg: WireSegment, source_pin: Pin, inst_pin: Pin | None) 
     return ("other", id(remote))
 
 
-def pin_target_key(class_pin: Pin, inst_pin: Pin | None) -> tuple:
+def pin_target_key(class_pin: Pin, inst_pin: Pin | None, active_ids: set[int] | None = None) -> tuple:
     """Grouping key for a pin row, based on its first connection."""
     use = _effective(class_pin, inst_pin)
-    if not use._connections:
+    if not active_connections(use, active_ids):
         return ("unconnected",)
-    return segment_target_key(use._connections[0], use, inst_pin)
+    return segment_target_key(active_connections(use, active_ids)[0], use, inst_pin)
 
 
-def pin_group_target_key(class_pin: Pin, inst_pin: Pin | None) -> tuple:
+def pin_group_target_key(class_pin: Pin, inst_pin: Pin | None, active_ids: set[int] | None = None) -> tuple:
     """Return the external target shared by a pin and its self-jumper partner.
 
     A common power-feed pattern connects one pin to a fuse and jumpers it to a
@@ -178,26 +178,26 @@ def pin_group_target_key(class_pin: Pin, inst_pin: Pin | None) -> tuple:
     32 instead of 11, 12, 31, 32.
     """
     use = _effective(class_pin, inst_pin)
-    for seg in use._connections:
+    for seg in active_connections(use, active_ids):
         key = segment_target_key(seg, use, inst_pin)
         if key != ("jumper",):
             return key
 
-    for seg in use._connections:
+    for seg in active_connections(use, active_ids):
         if not _is_self_jumper(seg, use, inst_pin):
             continue
         partner = other_endpoint(seg, use, inst_pin)
         if not isinstance(partner, Pin):
             continue
-        for partner_seg in partner._connections:
+        for partner_seg in active_connections(partner, active_ids):
             key = segment_target_key(partner_seg, partner, partner)
             if key != ("jumper",):
                 return key
 
-    return pin_target_key(class_pin, inst_pin)
+    return pin_target_key(class_pin, inst_pin, active_ids)
 
 
-def _self_jumper_pair_key(class_pin: Pin, inst_pin: Pin | None) -> tuple:
+def _self_jumper_pair_key(class_pin: Pin, inst_pin: Pin | None, active_ids: set[int] | None = None) -> tuple:
     """Sort key inside a ('jumper',) group: (min(self,other), self).
 
     Pairs each jumper with its partner so the two rows are contiguous, which
@@ -205,9 +205,9 @@ def _self_jumper_pair_key(class_pin: Pin, inst_pin: Pin | None) -> tuple:
     """
     use = _effective(class_pin, inst_pin)
     self_key = _pin_number_key(class_pin)
-    if not use._connections:
+    if not active_connections(use, active_ids):
         return (self_key, self_key)
-    seg = use._connections[0]
+    seg = active_connections(use, active_ids)[0]
     remote = other_endpoint(seg, use)
     if not isinstance(remote, Pin):
         return (self_key, self_key)
@@ -215,7 +215,7 @@ def _self_jumper_pair_key(class_pin: Pin, inst_pin: Pin | None) -> tuple:
     return (min(self_key, remote_key), self_key)
 
 
-def _shield_local_targets(sg, local_class_pin, get_inst_pin) -> set[tuple]:
+def _shield_local_targets(sg, local_class_pin, get_inst_pin, active_ids) -> set[tuple]:
     """Remote-target keys for the pins of ``sg`` that live on the local connector.
 
     "Local" = same connector class as ``local_class_pin`` on the same component
@@ -238,16 +238,18 @@ def _shield_local_targets(sg, local_class_pin, get_inst_pin) -> set[tuple]:
             continue
         ip = get_inst_pin(p._attr_name) if p._attr_name else None
         use = ip if (ip is not None and ip._connections) else p
-        if use._connections:
-            targets.add(segment_target_key(use._connections[0], use, None))
+        if active_connections(use, active_ids):
+            targets.add(segment_target_key(active_connections(use, active_ids)[0], use, None))
     for seg in sg.segments:
+        if active_ids is not None and id(seg) not in active_ids:
+            continue
         for ep in (seg.end_a, seg.end_b):
             if isinstance(ep, Pin) and _is_local(ep):
                 targets.add(segment_target_key(seg, ep, None))
     return targets
 
 
-def _shield_group_for_pin(class_pin: Pin, inst_pin: Pin | None):
+def _shield_group_for_pin(class_pin: Pin, inst_pin: Pin | None, active_ids: set[int] | None = None):
     """Return the ShieldGroup this pin participates in, or None.
 
     A pin can be in at most one shield in practice; if multiple, prefer the
@@ -256,7 +258,7 @@ def _shield_group_for_pin(class_pin: Pin, inst_pin: Pin | None):
     sort and group alongside the wires they terminate.
     """
     use = _effective(class_pin, inst_pin)
-    for seg in use._connections:
+    for seg in active_connections(use, active_ids):
         sg = segment_shield_for_endpoint(seg, use, class_pin)
         if sg is not None and sg.segments:
             return sg
@@ -270,7 +272,7 @@ def _shield_group_for_pin(class_pin: Pin, inst_pin: Pin | None):
     return None
 
 
-def _pin_group_key(class_pin: Pin, inst_pin: Pin | None, get_inst_pin) -> tuple:
+def _pin_group_key(class_pin: Pin, inst_pin: Pin | None, get_inst_pin, active_ids) -> tuple:
     """Group key for ``class_pin`` per rules 1–3.
 
     A shielded pin gets the shield's shared remote target when all of the
@@ -279,19 +281,20 @@ def _pin_group_key(class_pin: Pin, inst_pin: Pin | None, get_inst_pin) -> tuple:
     (RS-232 cross-connect etc.), use the shield id (rule 1 — keep it tight so
     one oval can still wrap it).
     """
-    sg = _shield_group_for_pin(class_pin, inst_pin)
+    sg = _shield_group_for_pin(class_pin, inst_pin, active_ids)
     if sg is not None:
-        targets = _shield_local_targets(sg, class_pin, get_inst_pin)
+        targets = _shield_local_targets(sg, class_pin, get_inst_pin, active_ids)
         if len(targets) == 1:
             return next(iter(targets))
         return ("shield", id(sg))
-    return pin_group_target_key(class_pin, inst_pin)
+    return pin_group_target_key(class_pin, inst_pin, active_ids)
 
 
 def pin_sort_keys(
     pin_attrs: list[str],
     get_class_pin,
     get_inst_pin,
+    active_ids: set[int] | None = None,
 ) -> list[str]:
     """Return ``pin_attrs`` sorted according to the pin-row rules.
 
@@ -308,8 +311,8 @@ def pin_sort_keys(
         if cp is None:
             raw.append((("__missing__",), None, None, None, attr_name, idx))
             continue
-        outer = _pin_group_key(cp, ip, get_inst_pin)
-        sg = _shield_group_for_pin(cp, ip)
+        outer = _pin_group_key(cp, ip, get_inst_pin, active_ids)
+        sg = _shield_group_for_pin(cp, ip, active_ids)
         sub = ("shield", id(sg)) if sg is not None else ("noshield",)
         raw.append((outer, sub, cp, ip, attr_name, idx))
 
@@ -342,9 +345,9 @@ def pin_sort_keys(
             continue
         pn = _pin_number_key(cp)
         if sub[0] == "shield":
-            intra: tuple = (_shield_order(cp, ip), _PAIR_NONE, _PAIR_NONE, pn)
+            intra: tuple = (_shield_order(cp, ip, active_ids), _PAIR_NONE, _PAIR_NONE, pn)
         elif outer == ("jumper",):
-            pair_min, pair_self = _self_jumper_pair_key(cp, ip)
+            pair_min, pair_self = _self_jumper_pair_key(cp, ip, active_ids)
             intra = (_INF, pair_min, pair_self, pn)
         else:
             intra = (_INF, _PAIR_NONE, _PAIR_NONE, pn)

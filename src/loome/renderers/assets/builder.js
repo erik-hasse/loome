@@ -1,12 +1,53 @@
-const storageKey = 'loome:builder:' + BUILDER_KEY;
+const progressVersion = 1;
+const storageKey = 'loome:builder:progress:' + BUILDER_KEY;
+const runKeys = new Set(BUILDER_ENTRIES.map(entry => entry.run_key));
 const firstComponent = document.querySelector('#loome-builder-component option')?.value ||
   document.querySelector('.component-view')?.dataset.component || '';
 const scrollRoot = document.getElementById('loome-builder-main');
-function loadState(){
-  try{return JSON.parse(localStorage.getItem(storageKey)||'{"done":[]}');}
-  catch(_e){return{done:[]};}
+const checklist = document.getElementById('loome-builder-checklist');
+const search = document.getElementById('loome-builder-search');
+const checklistRows = [];
+const diagramControls = [...document.querySelectorAll('svg [data-seg-id]')]
+  .filter(element => runKeys.has(element.dataset.segId));
+
+function readProgress(value){
+  const progress = JSON.parse(value);
+  if(progress?.version !== progressVersion || !Array.isArray(progress.done)){
+    throw new Error('Select a Loome progress JSON file.');
+  }
+  if(progress.plan !== BUILDER_KEY || progress.done.some(key => !runKeys.has(key))){
+    throw new Error('This progress file belongs to a different wiring plan.');
+  }
+  return new Set(progress.done);
 }
-function saveState(state){localStorage.setItem(storageKey, JSON.stringify(state));}
+function progressJSON(done){
+  return JSON.stringify({version: progressVersion, plan: BUILDER_KEY, done: [...done].sort()}, null, 2) + '\n';
+}
+function loadState(){
+  try{
+    const saved = localStorage.getItem(storageKey);
+    return saved === null ? new Set() : readProgress(saved);
+  }catch(_error){
+    return new Set();
+  }
+}
+let done = loadState();
+function showMessage(text, searchMessage = false){
+  const message = document.getElementById(searchMessage ? 'loome-builder-empty' : 'loome-builder-message');
+  message.hidden = !text;
+  message.textContent = text;
+}
+function saveState(next){
+  done = next;
+  applyState();
+  try{
+    localStorage.setItem(storageKey, progressJSON(done));
+    return true;
+  }catch(_error){
+    showMessage('Browser storage is unavailable. Export progress before closing this page.');
+    return false;
+  }
+}
 function currentComponent(){
   return new URLSearchParams(window.location.search).get('component') || firstComponent;
 }
@@ -153,22 +194,62 @@ function showComponent(name, targetId, mode){
     updateStickyHeaders();
   }
 }
-function wireIds(){
-  return BUILDER_ENTRIES.map(entry => entry.run_key);
+function setupChecklist(){
+  const entries = [...BUILDER_ENTRIES].sort((left, right) =>
+    (left.label || left.id).localeCompare(right.label || right.id, undefined, {numeric: true}));
+  for(const entry of entries){
+    const row = document.createElement('li');
+    const label = document.createElement('label');
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.addEventListener('change', () => updateRun(entry.run_key, input.checked));
+    const text = document.createElement('span');
+    const id = document.createElement('strong');
+    const name = entry.label || entry.id;
+    const side = entry.side ? `Side ${entry.side.toUpperCase()}` : '';
+    const marking = entry.marked === false ? 'unlabeled' : '';
+    id.textContent = [name, side, marking].filter(Boolean).join(' · ');
+    text.appendChild(id);
+    const endpoints = (entry.endpoints || []).join(' ↔ ');
+    if(endpoints){
+      const detail = document.createElement('span');
+      detail.className = 'checklist-endpoints';
+      detail.textContent = endpoints;
+      text.appendChild(detail);
+    }
+    label.append(input, text);
+    row.appendChild(label);
+    checklist.appendChild(row);
+    const terms = [entry.id, name, side, marking, entry.system, endpoints].join(' ').toLowerCase();
+    checklistRows.push({row, input, terms, key: entry.run_key});
+  }
+  search.addEventListener('input', filterChecklist);
+  filterChecklist();
+}
+function filterChecklist(){
+  const query = search.value.trim().toLowerCase();
+  let visible = 0;
+  for(const entry of checklistRows){
+    entry.row.hidden = !entry.terms.includes(query);
+    if(!entry.row.hidden)visible++;
+  }
+  const empty = checklistRows.length ? 'No runs match your search.' : 'This plan has no wire runs.';
+  showMessage(visible ? '' : empty, true);
 }
 function applyState(){
-  const done = new Set(loadState().done || []);
-  document.querySelectorAll('svg [data-seg-id]').forEach(el => {
-    el.classList.toggle('wire--done', done.has(el.getAttribute('data-seg-id')));
-    el.style.cursor = 'pointer';
-  });
-  const all = wireIds();
-  const complete = all.filter(id => done.has(id)).length;
-  document.getElementById('loome-builder-progress').textContent = `${complete} / ${all.length} wires run`;
+  checklistRows.forEach(entry => {entry.input.checked = done.has(entry.key);});
+  diagramControls.forEach(el => el.classList.toggle('wire--done', done.has(el.dataset.segId)));
+  document.getElementById('loome-builder-progress').textContent = `${done.size} / ${runKeys.size} runs complete`;
   document.getElementById('loome-builder-progress-fill').style.width =
-    all.length ? `${Math.round((complete / all.length) * 100)}%` : '0';
+    runKeys.size ? `${Math.round((done.size / runKeys.size) * 100)}%` : '0';
+}
+function updateRun(key, checked){
+  const next = new Set(done);
+  if(checked)next.add(key);else next.delete(key);
+  saveState(next);
 }
 function attachHandlers(){
+  setupChecklist();
   setupStickyHeaders();
   showComponent(currentComponent(), window.location.hash ? window.location.hash.slice(1) : '', 'replace');
   scrollRoot.addEventListener('scroll', updateStickyHeaders, {passive: true});
@@ -188,18 +269,14 @@ function attachHandlers(){
       showComponent(component, targetId, 'push');
     });
   });
-  document.querySelectorAll('svg [data-seg-id]').forEach(el => {
+  diagramControls.forEach(el => {
+    el.style.cursor = 'pointer';
     el.addEventListener('click', event => {
       if(event.target.closest('a.pin-link'))return;
       event.preventDefault();
       event.stopPropagation();
-      const id = el.getAttribute('data-seg-id');
-      const state = loadState();
-      const done = new Set(state.done || []);
-      if(done.has(id))done.delete(id);else done.add(id);
-      state.done = [...done].sort();
-      saveState(state);
-      applyState();
+      const key = el.dataset.segId;
+      updateRun(key, !done.has(key));
     });
   });
   applyState();
@@ -207,33 +284,38 @@ function attachHandlers(){
 window.addEventListener('popstate', () => {
   showComponent(currentComponent(), window.location.hash ? window.location.hash.slice(1) : '', 'none');
 });
-function yamlQuote(value){
-  return JSON.stringify(String(value));
-}
-function doneEntries(){
-  const done = new Set(loadState().done || []);
-  const byFingerprint = new Map();
-  BUILDER_ENTRIES.forEach(entry => {
-    if(done.has(entry.run_key))byFingerprint.set(entry.fingerprint, entry);
-  });
-  return [...byFingerprint.values()].sort((a, b) => a.id.localeCompare(b.id));
-}
-function exportYaml(){
-  const rows = ['version: 1', 'wires:'];
-  doneEntries().forEach(entry => {
-    rows.push(`- id: ${yamlQuote(entry.id)}`);
-    rows.push(`  fingerprint: ${yamlQuote(entry.fingerprint)}`);
-    rows.push(`  system: ${yamlQuote(entry.system)}`);
-    rows.push(`  kind: ${yamlQuote(entry.kind)}`);
-  });
-  rows.push('orphans: []');
-  const blob = new Blob([rows.join('\n') + '\n'], {type: 'application/yaml'});
+function exportProgress(){
+  const blob = new Blob([progressJSON(done)], {type: 'application/json'});
   const link = document.createElement('a');
   link.href = URL.createObjectURL(blob);
-  link.download = BUILDER_SIDECAR_NAME;
+  link.download = BUILDER_PROGRESS_NAME;
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 }
-window.addEventListener('storage', event => { if(event.key === storageKey) applyState(); });
-document.getElementById('loome-builder-export-yaml').addEventListener('click', exportYaml);
+async function importProgress(event){
+  const input = event.target;
+  const file = input.files[0];
+  if(!file)return;
+  input.value = '';
+  try{
+    const imported = readProgress(await file.text());
+    const merged = new Set([...done, ...imported]);
+    const added = merged.size - done.size;
+    if(saveState(merged)){
+      showMessage(added ? `Imported ${added} completed ${added === 1 ? 'run' : 'runs'}.` : 'Progress is up to date.');
+    }
+  }catch(error){
+    showMessage(error instanceof SyntaxError ? 'Select a Loome progress JSON file.' : error.message);
+  }
+}
+window.addEventListener('storage', event => {
+  if(event.key === storageKey || event.key === null){
+    done = loadState();
+    applyState();
+  }
+});
+const progressFile = document.getElementById('loome-builder-progress-file');
+document.getElementById('loome-builder-export-progress').addEventListener('click', exportProgress);
+document.getElementById('loome-builder-import-progress').addEventListener('click', () => progressFile.click());
+progressFile.addEventListener('change', importProgress);
 attachHandlers();

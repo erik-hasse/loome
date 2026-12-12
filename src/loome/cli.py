@@ -5,6 +5,7 @@ import html
 import json
 import re
 import sys
+from dataclasses import asdict
 from pathlib import Path
 
 from loome.bom import (
@@ -15,6 +16,7 @@ from loome.bom import (
     render_fuse_schedule_csv,
     render_fuse_schedule_md,
 )
+from loome.exports import render_bom_json, render_cut_list, render_fuses_json, render_netlist
 from loome.layout.bundle_layout import layout_bundle
 from loome.layout.engine import layout
 from loome.renderers.assets import asset_text
@@ -22,6 +24,10 @@ from loome.renderers.builder import builder_entries_for_script
 from loome.renderers.bundle import render_bundle
 from loome.renderers.svg import render
 from loome.renderers.wires import _pin_row_id
+from loome.revisions import render_diff
+from loome.spec import load_spec
+from loome.terminations import render_terminations
+from loome.validation import validate
 from loome.wire_ids import (
     WireIdCheckError,
     assign_wire_ids,
@@ -57,21 +63,46 @@ def main() -> None:
     bom_cmd = sub.add_parser("bom", help="Emit a bill of materials (wires, connectors, terminals)")
     bom_cmd.add_argument("spec", help="Python harness spec file")
     bom_cmd.add_argument("-o", "--output", default=None, help="Output file (default: stdout)")
-    bom_cmd.add_argument("--format", choices=("md", "csv"), default="md", help="Output format")
+    bom_cmd.add_argument("--format", choices=("md", "csv", "json"), default="md", help="Output format")
     _add_wire_id_args(bom_cmd)
 
     fuses_cmd = sub.add_parser("fuses", help="Emit the fuse / CB schedule")
     fuses_cmd.add_argument("spec", help="Python harness spec file")
     fuses_cmd.add_argument("-o", "--output", default=None, help="Output file (default: stdout)")
-    fuses_cmd.add_argument("--format", choices=("md", "csv"), default="md", help="Output format")
+    fuses_cmd.add_argument("--format", choices=("md", "csv", "json"), default="md", help="Output format")
     _add_wire_id_args(fuses_cmd)
 
-    validate_cmd = sub.add_parser("validate", help="Validate bundle topology; exit non-zero on warnings")
+    for name, help_text in (
+        ("terminations", "Export a pin-by-pin termination schedule"),
+        ("cut-list", "Export physical runs and labels"),
+        ("netlist", "Export the electrical graph as JSON"),
+    ):
+        command = sub.add_parser(name, help=help_text)
+        command.add_argument("spec")
+        command.add_argument("-o", "--output")
+        if name != "netlist":
+            command.add_argument("--format", choices=("csv", "json"), default="csv")
+        _add_wire_id_args(command)
+
+    diff = sub.add_parser("diff", help="Compare two harness revisions as JSON")
+    diff.add_argument("before")
+    diff.add_argument("after")
+    diff.add_argument("-o", "--output")
+
+    validate_cmd = sub.add_parser("validate", help="Check wiring and bundle topology")
+    validate_cmd.add_argument("--format", choices=("text", "json"), default="text")
     validate_cmd.add_argument("spec", help="Python harness spec file")
     _add_wire_id_args(validate_cmd)
 
     args = parser.parse_args()
 
+    try:
+        _dispatch(args)
+    except (ValueError, WireIdCheckError, OSError) as exc:
+        raise SystemExit(f"Error: {exc}") from exc
+
+
+def _dispatch(args):
     if args.cmd == "render":
         _cmd_render(args)
     elif args.cmd == "bundle":
@@ -80,6 +111,17 @@ def main() -> None:
         _cmd_bom(args)
     elif args.cmd == "fuses":
         _cmd_fuses(args)
+    elif args.cmd == "diff":
+        _emit(render_diff(_load_spec_or_exit(args.before), _load_spec_or_exit(args.after)), args.output)
+    elif args.cmd in {"netlist", "cut-list", "terminations"}:
+        harness = _load_spec_or_exit(
+            args.spec, persist_wire_ids=args.write_wire_ids, check_wire_ids=args.check_wire_ids
+        )
+        if args.cmd == "netlist":
+            _emit(render_netlist(harness), args.output)
+        else:
+            renderer = render_cut_list if args.cmd == "cut-list" else render_terminations
+            _emit(renderer(harness, args.format), args.output)
     elif args.cmd == "validate":
         _cmd_validate(args)
 
@@ -91,36 +133,8 @@ def _add_wire_id_args(parser: argparse.ArgumentParser) -> None:
 
 
 def _load_harness(spec_path: Path, *, persist_wire_ids: bool = False, check_wire_ids: bool = False):
-    # Console-script entry points put their own bin directory on sys.path, not
-    # the directory where the command was invoked. Make spec imports behave
-    # like ordinary Python usage: sibling modules resolve from the spec's
-    # directory, while project-qualified imports resolve from the working
-    # directory.
-    for import_root in (Path.cwd().resolve(), spec_path.parent.resolve()):
-        import_path = str(import_root)
-        if import_path in sys.path:
-            sys.path.remove(import_path)
-        sys.path.insert(0, import_path)
-
-    namespace: dict = {
-        "__file__": str(spec_path),
-        "__name__": "__main__",
-        "__package__": None,
-    }
-    exec(compile(spec_path.read_text(), str(spec_path), "exec"), namespace)
-
-    harness = namespace.get("harness")
-    if harness is None:
-        print("Error: spec must assign a 'harness' variable", file=sys.stderr)
-        sys.exit(1)
-
-    harness.autodetect(namespace)
-    try:
-        assignment = assign_wire_ids(harness, spec_path, persist=persist_wire_ids, check=check_wire_ids)
-    except WireIdCheckError as exc:
-        print(f"Error: {exc}", file=sys.stderr)
-        sys.exit(1)
-    harness._wire_id_assignment = assignment  # type: ignore[attr-defined]
+    harness = load_spec(spec_path)
+    assign_wire_ids(harness, spec_path, persist=persist_wire_ids, check=check_wire_ids)
     return harness
 
 
@@ -131,7 +145,7 @@ def _safe_filename(label: str) -> str:
 
 def _cmd_render(args) -> None:
     spec_path = Path(args.spec).resolve()
-    sidecar_name = spec_path.with_suffix(".wires.yaml").name
+    progress_name = spec_path.with_suffix(".progress.json").name
     harness = _load_spec_or_exit(
         args.spec,
         persist_wire_ids=args.write_wire_ids,
@@ -140,11 +154,21 @@ def _cmd_render(args) -> None:
     layout_result = layout(harness, show_unconnected=args.show_unconnected)
     output = Path(args.output)
     assignment = getattr(harness, "_wire_id_assignment", None)
-    builder_key = harness_builder_key(harness, assignment.entries) if assignment is not None else None
+    builder_key = (
+        harness_builder_key(harness, assignment.entries, builder_entries_for_script(harness))
+        if args.builder and assignment is not None
+        else None
+    )
 
     if output.is_dir() or not output.suffix:
         output.mkdir(parents=True, exist_ok=True)
         rendered = [c for c in harness.components if c.render]
+        names = {}
+        for component in rendered:
+            filename = _safe_filename(component.label).casefold()
+            if filename in names:
+                raise SystemExit(f"SVG filename collision between {names[filename]!r} and {component.label!r}")
+            names[filename] = component.label
         pin_index = _builder_pin_index(layout_result)
         builder_pages = []
         for comp in rendered:
@@ -172,7 +196,7 @@ def _cmd_render(args) -> None:
                 builder_key or "",
                 harness,
                 pin_index,
-                sidecar_name,
+                progress_name,
                 selector_entries=builder_pages,
                 single_page=False,
             )
@@ -192,7 +216,7 @@ def _cmd_render(args) -> None:
                 builder_key or "",
                 harness,
                 _builder_pin_index(layout_result),
-                sidecar_name,
+                progress_name,
                 selector_entries=_builder_component_entries(harness, layout_result),
                 single_page=True,
             )
@@ -259,7 +283,7 @@ def _cmd_bom(args) -> None:
         check_wire_ids=args.check_wire_ids,
     )
     bom = build_bom(harness)
-    rendered = render_bom_md(bom, harness) if args.format == "md" else render_bom_csv(bom, harness)
+    rendered = {"md": render_bom_md, "csv": render_bom_csv, "json": render_bom_json}[args.format](bom, harness)
     _emit(rendered, args.output)
 
 
@@ -270,10 +294,8 @@ def _cmd_fuses(args) -> None:
         check_wire_ids=args.check_wire_ids,
     )
     schedule = build_fuse_schedule(harness)
-    rendered = (
-        render_fuse_schedule_md(schedule, harness)
-        if args.format == "md"
-        else render_fuse_schedule_csv(schedule, harness)
+    rendered = {"md": render_fuse_schedule_md, "csv": render_fuse_schedule_csv, "json": render_fuses_json}[args.format](
+        schedule, harness
     )
     _emit(rendered, args.output)
 
@@ -284,12 +306,16 @@ def _cmd_validate(args) -> None:
         persist_wire_ids=args.write_wire_ids,
         check_wire_ids=args.check_wire_ids,
     )
-    warnings = harness.validate_bundles()
-    for w in warnings:
-        print(f"warning: {w}", file=sys.stderr)
-    if warnings:
-        sys.exit(1)
-    print("OK")
+    issues = validate(harness)
+    if args.format == "json":
+        print(json.dumps([asdict(issue) for issue in issues], indent=2))
+    else:
+        for issue in issues:
+            print(f"{issue.severity}: [{issue.code}] {issue.message}", file=sys.stderr)
+        if not issues:
+            print("OK")
+    if issues:
+        raise SystemExit(1)
 
 
 def _builder_component_options(entries: list[dict[str, str]]) -> str:
@@ -340,11 +366,11 @@ def _builder_shell(
     pages: list[dict[str, str]],
     harness,
     pin_index: dict[str, str],
-    sidecar_name: str,
+    progress_name: str,
     selector_entries: list[dict[str, str]] | None = None,
     single_page: bool = False,
 ) -> str:
-    entries = json.dumps(builder_entries_for_script(harness))
+    entries = json.dumps(builder_entries_for_script(harness)).replace("<", r"\u003c")
     pin_index_json = json.dumps(pin_index)
     component_options = _builder_component_options(selector_entries or pages)
     component_selector = (
@@ -364,7 +390,7 @@ def _builder_shell(
         builder_key=json.dumps(builder_key),
         entries=entries,
         pin_index=pin_index_json,
-        sidecar_name=json.dumps(sidecar_name),
+        progress_name=json.dumps(progress_name),
         single_page=json.dumps(single_page),
         js=asset_text("builder.js"),
     )
@@ -382,7 +408,7 @@ def _write_builder_index(
     builder_key: str,
     harness,
     pin_index: dict[str, str],
-    sidecar_name: str,
+    progress_name: str,
     selector_entries: list[dict[str, str]] | None = None,
     single_page: bool = False,
 ) -> None:
@@ -392,7 +418,7 @@ def _write_builder_index(
             pages=pages,
             harness=harness,
             pin_index=pin_index,
-            sidecar_name=sidecar_name,
+            progress_name=progress_name,
             selector_entries=selector_entries,
             single_page=single_page,
         ),

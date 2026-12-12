@@ -81,7 +81,7 @@ with System("AD"):
         c.rs232 >> pfd.J1012.rs232_3
 
     with gsu25.J252 as c:
-        with Shield(drain="block", drain_remote="block"):
+        with Shield(drain="block", drain_remote="block", marked=False):
             c.oat_probe_power >> gtp59.oat_probe_power
             c.oat_probe_high >> gtp59.oat_probe_sense
             c.oat_probe_low >> gtp59.oat_probe_low

@@ -88,6 +88,13 @@ def segment_fingerprint(seg: WireSegment) -> str:
     return " <-> ".join(sorted([endpoint_path(seg.end_a), endpoint_path(seg.end_b)]))
 
 
+def active_connections(endpoint: HasConnections, active_ids: set[int] | None = None) -> list[WireSegment]:
+    """Return the endpoint's connections visible in the current harness."""
+    if active_ids is None:
+        return endpoint._connections
+    return [seg for seg in endpoint._connections if id(seg) in active_ids]
+
+
 def other_endpoint(seg: WireSegment, endpoint: object, *aliases: object) -> WireEndpoint:
     """Return the endpoint at the other side of *seg*.
 

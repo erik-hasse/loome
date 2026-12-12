@@ -9,18 +9,32 @@
 </style>
 </head>
 <body>
-<div class="toolbar">
-<span id="loome-builder-progress">0 / 0 wires run</span>
-<span class="progress"><span id="loome-builder-progress-fill"></span></span>
-<button id="loome-builder-export-yaml" type="button">Export YAML</button>
+<header class="toolbar">
+<span id="loome-builder-progress" role="status">0 / 0 runs complete</span>
+<span class="progress" aria-hidden="true"><span id="loome-builder-progress-fill"></span></span>
+<button id="loome-builder-export-progress" type="button">Export progress</button>
+<button id="loome-builder-import-progress" type="button">Import progress</button>
+<input id="loome-builder-progress-file" type="file" accept=".json,application/json" hidden>
 {component_selector}
+<span id="loome-builder-message" role="status" hidden></span>
+</header>
+<div class="builder-workspace">
+<details class="checklist" open>
+<summary>Wire checklist</summary>
+<div class="checklist-body">
+<label for="loome-builder-search">Find a wire</label>
+<input id="loome-builder-search" type="search" placeholder="Wire ID, endpoint, or side">
+<p id="loome-builder-empty" role="status" hidden></p>
+<ul id="loome-builder-checklist"></ul>
 </div>
-<main id="loome-builder-main" class="schematic">{views}</main>
+</details>
+<main id="loome-builder-main" class="schematic" aria-label="Wiring schematic">{views}</main>
+</div>
 <script>
 const BUILDER_KEY = {builder_key};
 const BUILDER_ENTRIES = {entries};
 const BUILDER_PIN_INDEX = {pin_index};
-const BUILDER_SIDECAR_NAME = {sidecar_name};
+const BUILDER_PROGRESS_NAME = {progress_name};
 const BUILDER_SINGLE_PAGE = {single_page};
 {js}
 </script>

@@ -4,7 +4,7 @@ import re
 
 import drawsvg as draw
 
-from .._internal.endpoints import other_endpoint
+from .._internal.endpoints import active_connections, other_endpoint
 from ..harness import Harness
 from ..layout.engine import PIN_NUM_W, PIN_ROW_H, WIRE_AREA_W, PinGroup, PinRowInfo
 from ..model import GroundSymbol, Pin, ShieldDrainTerminal, ShieldGroup, SpliceNode, Terminal, WireSegment
@@ -78,7 +78,7 @@ def _pin_row_id(pin: Pin) -> str:
 
 
 def _expand_connections(
-    connections: list[WireSegment], pin: Pin, class_pin: Pin
+    connections: list[WireSegment], pin: Pin, class_pin: Pin, active_ids: set[int] | None = None
 ) -> list[tuple[WireSegment, SpliceNode | None, WireSegment | None]]:
     """Expand splice connections into (incoming_seg, splice_or_None, outward_seg_or_None) tuples.
 
@@ -90,7 +90,7 @@ def _expand_connections(
     for seg in connections:
         remote = other_endpoint(seg, pin, class_pin)
         if isinstance(remote, SpliceNode):
-            outward = [s for s in remote._connections if s is not seg]
+            outward = [s for s in active_connections(remote, active_ids) if s is not seg]
             if outward:
                 for out_seg in outward:
                     result.append((seg, remote, out_seg))
@@ -262,7 +262,7 @@ def _draw_remote_box(
         use_pin = row.pin if row.pin._connections else row.class_pin
         rpin: Pin | None = None
         # Per-leg row knows its segment directly. Fall back to first connection.
-        seg = row.segment if row.segment is not None else (use_pin._connections[0] if use_pin._connections else None)
+        seg = row.segment if row.segment is not None else (row.connections[0] if row.connections else None)
         if seg is not None:
             remote = other_endpoint(seg, use_pin, row.pin, row.class_pin)
             if isinstance(remote, Pin):
@@ -343,8 +343,7 @@ def _draw_remote_box(
                 target_id = _pin_row_id(rpin)
                 seg = row.segment
                 if seg is None:
-                    use_pin = row.pin if row.pin._connections else row.class_pin
-                    seg = use_pin._connections[0] if use_pin._connections else None
+                    seg = row.connections[0] if row.connections else None
                 run_key = run_key_for_segment(harness, seg, row.pin) if seg is not None else None
                 link = _AnchorLink(
                     href=f"#{target_id}",
@@ -594,7 +593,7 @@ def _draw_pin_row(
             attrs = _wire_attrs(seg, psp, colored)
             # When the other end is multi-direct it renders a bullet drop at
             # _BULLET_CX; meet that drop there instead of extending to _JUMPER_STUB_X.
-            remote_is_multi = len(remote._connections) > 1
+            remote_is_multi = len(active_connections(remote, row_info.active_ids)) > 1
             bar_x = wire_x + (_BULLET_CX if remote_is_multi else _JUMPER_STUB_X)
             dwg.append(draw.Line(wire_x + _WIRE_PAD, cy, bar_x, cy, **attrs))
             _draw_wire_label(dwg, seg, wire_x + _WIRE_PAD, bar_x, cy, psp, colored, harness=harness)
@@ -624,13 +623,13 @@ def _draw_pin_row(
         return
 
     # ── Legacy path: SpliceNode-mediated or unconnected ─────────────────────
-    connections = list(pin._connections) if pin._connections else list(class_pin._connections)
+    connections = row_info.connections
 
     if not connections:
         _draw_unconnected(dwg, wire_x, cy)
         return
 
-    expanded = _expand_connections(connections, pin, class_pin)
+    expanded = _expand_connections(connections, pin, class_pin, row_info.active_ids)
 
     first_splice = expanded[0][1] if expanded else None
     if first_splice is not None and all(sp is first_splice for _, sp, _ in expanded):
@@ -673,7 +672,7 @@ def _draw_pin_row(
                 remote = other_endpoint(seg, pin, class_pin)
                 if isinstance(remote, Pin) and _is_jumper(pin, remote):
                     attrs = _wire_attrs(seg, psp, colored)
-                    remote_is_multi = len(remote._connections) > 1
+                    remote_is_multi = len(active_connections(remote, row_info.active_ids)) > 1
                     bar_x = wire_x + (_BULLET_CX if remote_is_multi else _JUMPER_STUB_X)
                     dwg.append(draw.Line(wire_x + _WIRE_PAD, line_y, bar_x, line_y, **attrs))
                     _draw_wire_label(dwg, seg, wire_x + _WIRE_PAD, bar_x, line_y, psp, colored, harness=harness)

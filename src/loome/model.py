@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import copy
 import itertools
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Literal, Self
 
@@ -304,16 +305,18 @@ class ShieldGroup:
     drain: "WireEndpoint | None" = None  # drain at source/near end (None = floating)
     drain_remote: "WireEndpoint | None" = None  # drain at remote end (None = floating)
     single_oval: bool = False  # draw only the left/near oval (e.g. CAN bus)
+    wire_id: str = field(default="", init=False, repr=False, compare=False)
     cable_only: bool = False  # group pins for layout but skip oval/palette (twisted pairs, etc.)
+    marked: bool = True
 
 
-_active_shield_stack: list[ShieldGroup] = []
+_active_shield_stack: ContextVar[tuple[ShieldGroup, ...]] = ContextVar("shield_stack", default=())
 
 
 # ── system (wire-ID grouping) ──────────────────────────────────────────────
 
 
-_active_system_stack: list[str] = []
+_active_system_stack: ContextVar[tuple[str, ...]] = ContextVar("system_stack", default=())
 
 
 class System:
@@ -335,15 +338,15 @@ class System:
         self.code = code
 
     def __enter__(self) -> "System":
-        _active_system_stack.append(self.code)
+        _active_system_stack.set((*_active_system_stack.get(), self.code))
         return self
 
     def __exit__(self, *_) -> None:
-        _active_system_stack.pop()
+        _active_system_stack.set(_active_system_stack.get()[:-1])
 
 
 def current_system() -> str | None:
-    return _active_system_stack[-1] if _active_system_stack else None
+    return _active_system_stack.get()[-1] if _active_system_stack.get() else None
 
 
 def _append_connection(endpoint: object, seg: "WireSegment") -> None:
@@ -382,8 +385,8 @@ def _connect_endpoints(
         end_b_shield_group=_endpoint_shield_group(end_b),
         **kwargs,
     )
-    if _active_shield_stack:
-        sg = _active_shield_stack[-1]
+    if _active_shield_stack.get():
+        sg = _active_shield_stack.get()[-1]
         sg.segments.append(seg)
         seg.shielded = True
         seg.shield_group = sg
@@ -421,9 +424,11 @@ class Shield:
         drain=None,
         drain_remote=None,
         label: str = "",
+        *,
+        marked: bool = True,
     ) -> None:
         self._sg = ShieldGroup(
-            label=label, pins=[], drain=resolve_drain(drain), drain_remote=resolve_drain(drain_remote)
+            label=label, pins=[], marked=marked, drain=resolve_drain(drain), drain_remote=resolve_drain(drain_remote)
         )
         if hasattr(drain, "_connections"):
             _attach_drain_pin(drain, self._sg)
@@ -431,11 +436,11 @@ class Shield:
             _attach_drain_pin(drain_remote, self._sg)
 
     def __enter__(self) -> "Shield":
-        _active_shield_stack.append(self._sg)
+        _active_shield_stack.set((*_active_shield_stack.get(), self._sg))
         return self
 
     def __exit__(self, *_) -> None:
-        _active_shield_stack.pop()
+        _active_shield_stack.set(_active_shield_stack.get()[:-1])
 
     @property
     def group(self) -> ShieldGroup:
@@ -447,6 +452,7 @@ class Shield:
 
 @dataclass
 class WireSegment:
+    _assigned_wire_id: tuple[str | None, str] = field(default=(None, ""), init=False, repr=False, compare=False)
     wire_id: str
     gauge: int | str
     color: str

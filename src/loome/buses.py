@@ -116,14 +116,22 @@ class CanBusLine:
             if not (0 <= neighbor_idx < len(self.devices)):
                 continue
             neighbor = self.devices[neighbor_idx]
-            neighbor_att = _attachment_for(harness, neighbor)
-            if neighbor_att is None:
-                continue
-            if neighbor_att.breakout.bundle is not att.breakout.bundle:
-                continue
-            d = att.breakout.bundle.distance(att.breakout, neighbor_att.breakout)
-            results.append((att.leg_length + d + neighbor_att.leg_length, neighbor))
+            distance = routed_length(harness, dev, neighbor)
+            if distance is not None:
+                results.append((distance, neighbor))
         return results
+
+
+def routed_length(harness: "Harness", start: object, end: object) -> float | None:
+    """Measure both endpoint legs and the trunk within the start bundle."""
+    source = _attachment_for(harness, start)
+    if source is None:
+        return None
+    bundle = source.breakout.bundle
+    target = bundle.attachment_for(end)
+    if target is None:
+        return None
+    return source.leg_length + bundle.distance(source.breakout, target.breakout) + target.leg_length
 
 
 def _attachment_for(harness: "Harness", target: object) -> "Attachment | None":

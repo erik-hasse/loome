@@ -1,135 +1,84 @@
 from __future__ import annotations
 
-from .._internal.shields import bucket_segments_by_component_pair, segments_for_shield
+from contextlib import contextmanager
+from contextvars import ContextVar
+
+from ..harness import Harness
 from ..model import Pin, WireEndpoint, WireSegment
 
-
-def run_key_for_wire_id(harness, wire_id: str | None) -> str | None:
-    if not getattr(harness, "_builder_enabled", False):
-        return None
-    return _run_key_for_wire_id(harness, wire_id)
+_active_keys: ContextVar[dict[str, str] | None] = ContextVar("builder_keys", default=None)
 
 
-def _run_key_for_wire_id(harness, wire_id: str | None) -> str | None:
-    if not wire_id:
-        return None
+@contextmanager
+def builder_context(harness, enabled):
     assignment = getattr(harness, "_wire_id_assignment", None)
+    keys = None
+    if enabled and assignment is not None:
+        base = {entry.id: entry.run_key for entry in assignment.entries}
+        keys = {
+            label: base[identity.base_id] + identity.suffix for label, identity in assignment.plan.identities.items()
+        }
+    token = _active_keys.set(keys)
+    try:
+        yield
+    finally:
+        _active_keys.reset(token)
+
+
+def physical_label(harness, seg, local_pin):
+    assignment = harness._wire_id_assignment
     if assignment is None:
         return None
-    for entry in assignment.entries:
-        if entry.id == wire_id:
-            return entry.run_key
-    return None
+    plan = assignment.plan
+    labels = plan.labels_for_segment(seg)
+    if not labels:
+        return None
+    if len(labels) == 1:
+        return labels[0]
+    at_a = local_pin is seg.end_a or any(pin is local_pin for pin in plan.graph.instances_for(seg.end_a))
+    return labels[0] if at_a else labels[1]
 
 
 def run_key_for_segment(harness, seg: WireSegment, local_pin: WireEndpoint | None = None) -> str | None:
-    can_id = _can_pair_id_for(local_pin, harness) if isinstance(local_pin, Pin) else None
-    run_key = run_key_for_wire_id(harness, can_id or seg.wire_id)
-    if run_key is None:
+    keys = _active_keys.get()
+    if not keys:
         return None
-    if can_id is not None:
-        can_side = _can_disconnect_side(local_pin if isinstance(local_pin, Pin) else None)
-        return f"{run_key}-{can_side}" if can_side else run_key
-    shield_run_key = _shield_bucket_plan(harness)[0].get(id(seg))
-    if shield_run_key is not None:
-        return shield_run_key
-    side = _disconnect_side(seg, local_pin)
-    return f"{run_key}-{side}" if side else run_key
+    can_id = _can_pair_id_for(local_pin, harness) if isinstance(local_pin, Pin) else None
+    if can_id:
+        side = _can_disconnect_side(local_pin)
+        return keys.get(can_id + (side or "").upper())
+    label = physical_label(harness, seg, local_pin)
+    return keys.get(label) if label else None
 
 
-def builder_entries_for_script(harness) -> list[dict[str, str]]:
+def builder_entries_for_script(harness) -> list[dict]:
     assignment = getattr(harness, "_wire_id_assignment", None)
     if assignment is None:
         return []
-    entries: list[dict[str, str]] = []
+    plan = assignment.plan
     by_id = {entry.id: entry for entry in assignment.entries}
-    split_ids: set[str] = set()
-    expanded_run_keys = _shield_bucket_plan(harness)[1]
-
-    for wire_id in _can_disconnect_wire_ids(harness):
-        entry = by_id.get(wire_id)
-        if entry is None:
-            continue
-        split_ids.add(entry.id)
-        for side in ("a", "b"):
-            entries.append(_entry_dict(entry, f"{entry.run_key}-{side}"))
-
-    for seg in harness.segments():
-        if seg.disconnect_pin is None or seg.disconnect_pin._can_bus is not None or not seg.wire_id:
-            continue
-        entry = by_id.get(seg.wire_id)
-        if entry is None or entry.kind != "segment":
-            continue
-        split_ids.add(entry.id)
-        for side in ("a", "b"):
-            entries.append(_entry_dict(entry, f"{entry.run_key}-{side}"))
-
-    for entry in assignment.entries:
-        if entry.id in split_ids:
-            continue
-        bucket_keys = expanded_run_keys.get(entry.run_key)
-        if bucket_keys is not None:
-            entries.extend(_entry_dict(entry, run_key) for run_key in bucket_keys)
-            continue
-        entries.append(_entry_dict(entry, entry.run_key))
-    return list({entry["run_key"]: entry for entry in entries}.values())
-
-
-def _shield_bucket_plan(harness) -> tuple[dict[int, str], dict[str, list[str]]]:
-    assignment = getattr(harness, "_wire_id_assignment", None)
-    if assignment is None:
-        return ({}, {})
-    cached = getattr(harness, "_builder_shield_bucket_plan", None)
-    if cached is not None and cached[0] is assignment:
-        return cached[1]
-
-    entries_by_id = {entry.id: entry for entry in assignment.entries if entry.kind == "shield"}
-    all_segments = harness.segments()
-    segment_run_keys: dict[int, str] = {}
-    expanded_run_keys: dict[str, list[str]] = {}
-    seen_groups: set[int] = set()
-
-    for sg in harness.shield_groups:
-        if id(sg) in seen_groups or sg.single_oval:
-            continue
-        seen_groups.add(id(sg))
-        entry = entries_by_id.get(getattr(sg, "wire_id", ""))
-        if entry is None:
-            continue
-        buckets = bucket_segments_by_component_pair(segments_for_shield(sg, all_segments))
-        if not buckets:
-            continue
-        run_keys = [
-            entry.run_key if len(buckets) == 1 else f"{entry.run_key}-c{index}" for index in range(1, len(buckets) + 1)
-        ]
-        expanded_run_keys[entry.run_key] = run_keys
-        for bucket, run_key in zip(buckets, run_keys):
-            for seg in bucket:
-                segment_run_keys[id(seg)] = run_key
-
-    result = (segment_run_keys, expanded_run_keys)
-    harness._builder_shield_bucket_plan = (assignment, result)  # type: ignore[attr-defined]
-    return result
-
-
-def _entry_dict(entry, run_key: str) -> dict[str, str]:
-    return {
-        "run_key": run_key,
-        "id": entry.id,
-        "fingerprint": entry.fingerprint,
-        "system": entry.system,
-        "kind": entry.kind,
-    }
-
-
-def _disconnect_side(seg: WireSegment, local_pin: WireEndpoint | None) -> str | None:
-    if seg.disconnect_pin is None or seg.disconnect_pin._can_bus is not None or local_pin is None:
-        return None
-    if local_pin is seg.end_a:
-        return "a"
-    if local_pin is seg.end_b:
-        return "b"
-    return None
+    entries = []
+    for label, run in plan.runs():
+        identity = plan.identities[label]
+        entry = by_id[identity.base_id]
+        entries.append(
+            {
+                "run_key": entry.run_key + identity.suffix,
+                "id": entry.id,
+                "label": label,
+                "marked": getattr(run, "marked", True),
+                "side": identity.side,
+                "endpoints": [run.from_label, run.to_label],
+                "fingerprint": entry.fingerprint,
+                "system": entry.system,
+                "kind": entry.kind,
+                "gauge": run.gauge,
+                "color": run.color,
+                "length": run.length,
+                "unit": harness.length_unit,
+            }
+        )
+    return entries
 
 
 def _can_disconnect_side(local_pin: Pin | None) -> str | None:
@@ -145,56 +94,44 @@ def _can_disconnect_side(local_pin: Pin | None) -> str | None:
     return None
 
 
-def _can_disconnect_wire_ids(harness) -> set[str]:
-    pair_ids = getattr(harness, "_can_pair_ids", None)
-    if not pair_ids:
-        return set()
-    wire_ids: set[str] = set()
-    for bus in harness.can_buses:
-        for disc in harness.disconnects:
-            if not any(pin._can_bus is bus for pin in disc._pins.values()):
-                continue
-            low_dev = high_dev = None
-            for dev in bus.devices:
-                for pin in vars(dev).values():
-                    if not isinstance(pin, Pin):
-                        continue
-                    if not any(dpin._disconnect is disc for dpin in pin.disconnect_pins):
-                        continue
-                    signal = pin.signal_name or ""
-                    if signal == "CAN Low":
-                        low_dev = dev
-                    elif signal == "CAN High":
-                        high_dev = dev
-            if low_dev is None or high_dev is None:
-                continue
-            wire_id = pair_ids.get((id(bus), id(low_dev), id(high_dev)))
-            if wire_id:
-                wire_ids.add(wire_id)
-    return wire_ids
-
-
-def _can_pair_id_for(pin: Pin | None, harness) -> str | None:
+def _can_pair_id_for(pin: "Pin | None", harness: Harness) -> str | None:
+    """Return the per-pair CAN cable wire-id for *pin*'s row, or None."""
     if pin is None or pin.shield_group is None or not pin.shield_group.single_oval:
         return None
     pair_ids = getattr(harness, "_can_pair_ids", None)
     if not pair_ids:
+        return None
+    info = _can_neighbor_info(pin, harness)
+    if info is None:
+        return None
+    bus, neighbor = info
+    if neighbor is None:
+        return None
+    dev = bus.connector_for_pin(pin)
+    if dev is None:
+        return None
+    is_high = "high" in (pin.signal_name or "").lower()
+    # H pin → previous neighbor, L pin → next neighbor.
+    if is_high:
+        return pair_ids.get((id(bus), id(neighbor), id(dev)))
+    return pair_ids.get((id(bus), id(dev), id(neighbor)))
+
+
+def _can_neighbor_info(pin: Pin, harness: Harness):
+    """Return (bus, neighbor_connector | None) for a CAN pin, or None if not CAN."""
+    if pin is None or pin.shield_group is None or not pin.shield_group.single_oval:
         return None
     for bus in harness.can_buses:
         if not bus.covers_pin(pin):
             continue
         dev = bus.connector_for_pin(pin)
         if dev is None:
-            return None
+            return (bus, None)
         idx = bus.devices.index(dev)
         is_high = "high" in (pin.signal_name or "").lower()
         if is_high:
-            if idx == 0:
-                return None
-            neighbor = bus.devices[idx - 1]
-            return pair_ids.get((id(bus), id(neighbor), id(dev)))
-        if idx + 1 >= len(bus.devices):
-            return None
-        neighbor = bus.devices[idx + 1]
-        return pair_ids.get((id(bus), id(dev), id(neighbor)))
+            neighbor = bus.devices[idx - 1] if idx > 0 else None
+        else:
+            neighbor = bus.devices[idx + 1] if idx + 1 < len(bus.devices) else None
+        return (bus, neighbor)
     return None

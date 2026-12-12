@@ -116,11 +116,13 @@ def test_trace_loads_cycle_guard():
     fuse = Fuse("F1", name="F1", amps=5)
     s1 = SpliceNode("S1")
     s2 = SpliceNode("S2")
+    s3 = SpliceNode("S3")
     s1.connect(fuse)
     s1.connect(s2)
-    s2.connect(s1)  # cycle
+    s2.connect(s3)
+    s3.connect(s1)  # cycle
 
-    h = _harness({"fuse": fuse, "s1": s1, "s2": s2})
+    h = _harness({"fuse": fuse, "s1": s1, "s2": s2, "s3": s3})
     _, loads = trace_loads(fuse, h)
     # No pins downstream, and the cycle doesn't hang; we may or may not emit
     # terminal loads, but the call must return.
