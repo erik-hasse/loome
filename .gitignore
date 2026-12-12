@@ -22,3 +22,6 @@ index.html
 
 manuals/
 .claude/
+
+# Local review previews and extracted manual pages
+/tmp/
