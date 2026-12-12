@@ -12,6 +12,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
+from .bundles import resolve_route
 from .model import Component, Connector, Pin, WireSegment
 from .ports import CanBus
 
@@ -91,7 +92,8 @@ class CanBusLine:
             if att_a.breakout.bundle is not att_b.breakout.bundle:
                 continue
             d = att_a.breakout.bundle.distance(att_a.breakout, att_b.breakout)
-            result.append((a, b, d))
+            if d is not None:
+                result.append((a, b, d))
         return result
 
     def resolved_length(self, harness: "Harness") -> float | None:
@@ -158,11 +160,4 @@ def _component_connections(component: Component) -> dict[int, WireSegment]:
 
 def routed_length(harness: "Harness", start: AttachmentEndpoint, end: AttachmentEndpoint) -> float | None:
     """Measure both endpoint legs and the trunk within the start bundle."""
-    source = harness._attachment_for(start)
-    if source is None:
-        return None
-    bundle = source.breakout.bundle
-    target = bundle.attachment_for(end)
-    if target is None:
-        return None
-    return source.leg_length + bundle.distance(source.breakout, target.breakout) + target.leg_length
+    return resolve_route(harness, start, end).length

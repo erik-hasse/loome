@@ -593,3 +593,17 @@ def test_missing_disconnect_segment_points_to_declaration(tmp_path):
     [issue] = json.loads(result.stdout)
     assert issue["code"] == "wiring-resolution"
     assert issue["source"] == {"path": str(spec.resolve()), "line": 3}
+
+
+def test_routes_cli_filters_without_writing_ids(tmp_path):
+    spec = _write_bundle_spec(tmp_path)
+    spec.write_text(spec.read_text().replace("length=12", "length=None"))
+    result = _run_cli("routes", str(spec), "--format", "json", "--unresolved")
+    assert result.returncode == 0, result.stderr
+    data = json.loads(result.stdout)
+    assert data["summary"] == {"resolved": 2, "total": 4}
+    assert len(data["routes"]) == 2
+    assert all(row["status"] == "unmeasured" for row in data["routes"])
+    assert not spec.with_suffix(".wires.yaml").exists()
+    invalid = _run_cli("routes", str(spec), "--run", "INVALID")
+    assert invalid.returncode != 0 and "Unknown physical run" in invalid.stderr

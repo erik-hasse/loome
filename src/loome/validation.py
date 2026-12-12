@@ -8,7 +8,8 @@ from typing import TYPE_CHECKING, Literal, get_args
 
 from ._internal.endpoints import endpoint_description, segment_fingerprint
 from ._internal.source import SourceLocation
-from .buses import _can_pin_pairs, routed_length
+from .bundles import resolve_route
+from .buses import _can_pin_pairs
 from .model import CircuitBreaker, Connector, Fuse, GroundSymbol, Pin, ShieldDrainTerminal, SupplyTerminal, WireColor
 from .ports import RS232, Thermocouple
 from .protection import protected_net
@@ -188,9 +189,9 @@ def _can_coverage_diagnostics(harness: Harness, *, include_acknowledged: bool = 
                 continue
             disconnect = split_hops.get((id(start), id(end)))
             if disconnect is None:
-                resolved = routed_length(harness, start, end) is not None
+                resolved = bool(resolve_route(harness, start, end).breakouts)
             else:
-                resolved = all(routed_length(harness, device, disconnect) is not None for device in (start, end))
+                resolved = all(resolve_route(harness, device, disconnect).breakouts for device in (start, end))
             if not resolved:
                 diagnostics.append(
                     Diagnostic(

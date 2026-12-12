@@ -60,6 +60,14 @@ def main() -> None:
             command.add_argument("--format", choices=("csv", "json"), default="csv")
         _add_wire_id_args(command)
 
+    routes = sub.add_parser("routes", help="Show routing coverage and missing measurements")
+    routes.add_argument("spec")
+    routes.add_argument("-o", "--output")
+    routes.add_argument("--format", choices=("text", "csv", "json"), default="text")
+    routes.add_argument("--unresolved", action="store_true", help="List only runs without a routed length")
+    routes.add_argument("--run", help="Inspect a physical run by tracking ID, including any side suffix")
+    _add_wire_id_args(routes)
+
     diff = sub.add_parser("diff", help="Compare two harness revisions as JSON")
     diff.add_argument("before")
     diff.add_argument("after")

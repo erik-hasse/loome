@@ -1,4 +1,4 @@
-from .bundles import Breakout, Bundle
+from .bundles import Breakout, Bundle, Route, resolve_route
 from .buses import CanBusLine
 from .components.switches import DPDT, DPST, SPDT, SPST
 from .disconnects import Disconnect, DisconnectPin
@@ -44,6 +44,8 @@ __all__ = [
     "Breakout",
     "DrainSpec",
     "Bundle",
+    "Route",
+    "resolve_route",
     "DPDT",
     "DPST",
     "SPDT",

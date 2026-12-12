@@ -85,7 +85,8 @@ def _trunk_path(bundle: Bundle) -> list[Breakout]:
         best_chain: list[Breakout] = [node]
         for kid in kids:
             sub_len, sub_chain = _longest(kid)
-            total = kid.length_from_parent + sub_len
+            # Unknown spans add no weight to layout ordering only.
+            total = (kid.length_from_parent or 0) + sub_len
             if total > best_len:
                 best_len = total
                 best_chain = [node, *sub_chain]

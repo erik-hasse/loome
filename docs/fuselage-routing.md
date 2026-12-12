@@ -44,5 +44,5 @@ model for those positions.
 
 Loome already supports [bundle trees](../README.md#physical-bundle-topology).
 A measured shared section corresponds to a breakout-to-breakout length, and each end leg
-corresponds to an attachment. Keep unmeasured sections in the worksheet until the model
-can represent their missing dimensions explicitly.
+corresponds to an attachment. Use `length=None` or `leg_length=None` for unmeasured sections.
+The [routing report](../README.md#routing-coverage) lists the measurements still needed.

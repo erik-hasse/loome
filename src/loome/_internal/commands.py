@@ -30,6 +30,7 @@ from loome.renderers.builder import builder_entries_for_script
 from loome.renderers.bundle import render_bundle
 from loome.renderers.svg import render
 from loome.revisions import render_diff
+from loome.routing import render_routes
 from loome.spec import load_spec
 from loome.terminations import render_terminations
 from loome.validation import Diagnostic, validate
@@ -134,6 +135,8 @@ def _report(args: Namespace, harness: Harness) -> str:
             args.format
         ]
         return renderer(build_fuse_schedule(harness), harness)
+    if args.cmd == "routes":
+        return render_routes(harness, args.format, unresolved=args.unresolved, run_id=args.run)
     if args.cmd == "netlist":
         return render_netlist(harness)
     renderer = {"cut-list": render_cut_list, "terminations": render_terminations}[args.cmd]

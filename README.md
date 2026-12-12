@@ -260,6 +260,29 @@ Supports `--write-wire-ids` and `--check-wire-ids`.
 
 ---
 
+### Routing coverage
+
+Start with the [partial routing demo](examples/partial_routing.py). It has two bundles, a
+disconnect, a shielded pair and two missing measurements.
+
+```bash
+loome routes examples/partial_routing.py
+loome routes examples/partial_routing.py --unresolved --format csv -o measurements.csv
+loome routes examples/partial_routing.py --run DATAA --format json
+```
+
+The text report ranks shared tasks by the number of physical runs they affect. Each run shows
+its path in endpoint order, legs, routed length and cut length including allowances. The two
+sides of a disconnect resolve independently. A cable counts once per side. Use its tracking ID
+with `--run`, even if the printable `label` is blank. For a cable the endpoint shown can be a
+representative conductor. See `terminations` for all pins.
+
+CSV and JSON distinguish `unattached` (both ends), `missing_from`, `missing_to`,
+`different_bundles`, `unmeasured` and `resolved`. A disconnect needs an attachment in the
+bundle of the device on that side. The summary counts all selected runs before `--unresolved`
+filters the rows. Unknown lengths appear as dashes in text, blank length cells in CSV and
+`null` in JSON. Section lengths follow the breakout sequence, with `?` for an unknown CSV section.
+
 ### Fabrication and comparison reports
 
 ```bash
@@ -518,6 +541,16 @@ firewall.attach(gnd,       leg_length=2)
 mid_cabin.attach(device.J1, leg_length=6)
 tail.attach(sensor.J1,    leg_length=3)
 ```
+
+To sketch before measuring, pass `length=None` for a trunk section or `leg_length=None`
+for an attachment. A numeric zero is a known dimension. Omitting a breakout length still
+defaults to zero for compatibility. Only runs traversing a missing dimension lose their
+length. Validation reports unmeasured sections and legs as warnings.
+
+Use `resolve_route(harness, start, end)` for an individual physical path or
+`assignment.plan.routes[run_id]` for the corresponding `Route` in the fabrication plan.
+Its `breakouts` and `sections` give the ordered path, and `length` is in the harness unit.
+The cut list applies the length policy separately.
 
 ### Harness object
 

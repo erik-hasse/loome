@@ -12,16 +12,28 @@ wire's total length as `leg_a + distance(bk_a, bk_b) + leg_b`.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from math import isfinite
+from typing import TYPE_CHECKING
 
 from ._internal.attachments import AttachmentEndpoint, AttachmentTarget, describe_attachment_target
+from ._internal.endpoints import endpoint_label
+from .disconnects import Disconnect
 from .model import Pin, SupplyTerminal
+
+if TYPE_CHECKING:
+    from .harness import Harness
+
+
+def _check_length(value: float | None) -> None:
+    if value is not None and (not isfinite(value) or value < 0):
+        raise ValueError("Bundle dimensions must be finite and nonnegative or None")
 
 
 @dataclass
 class Attachment:
     breakout: "Breakout"
     target: AttachmentTarget
-    leg_length: float
+    leg_length: float | None
 
 
 @dataclass
@@ -29,10 +41,11 @@ class Breakout:
     id: str
     bundle: "Bundle"
     parent: "Breakout | None" = None
-    length_from_parent: float = 0.0
+    length_from_parent: float | None = 0.0
     attachments: list[Attachment] = field(default_factory=list)
 
-    def attach(self, target: AttachmentTarget, leg_length: float) -> Attachment:
+    def attach(self, target: AttachmentTarget, leg_length: float | None) -> Attachment:
+        _check_length(leg_length)
         att = Attachment(breakout=self, target=target, leg_length=leg_length)
         self.attachments.append(att)
         return att
@@ -67,7 +80,7 @@ class Bundle:
         id: str,
         *,
         after: Breakout | None = None,
-        length: float = 0.0,
+        length: float | None = 0.0,
     ) -> Breakout:
         if self._frozen:
             raise RuntimeError(f"Bundle {self.name!r} is frozen; cannot add more breakouts")
@@ -77,6 +90,7 @@ class Bundle:
             )
         if after is not None and after.bundle is not self:
             raise ValueError(f"Breakout {after.id!r} belongs to a different bundle")
+        _check_length(length)
         bk = Breakout(id=id, bundle=self, parent=after, length_from_parent=length)
         self._breakouts.append(bk)
         if after is None:
@@ -117,22 +131,21 @@ class Bundle:
 
         self._frozen = True
 
-    def distance(self, a: Breakout, b: Breakout) -> float:
+    def path(self, a: Breakout, b: Breakout) -> list[Breakout]:
+        """Ordered breakouts actually traversed, including the common ancestor once."""
         if a.bundle is not self or b.bundle is not self:
             raise ValueError("distance() requires two breakouts from this bundle")
-        if a is b:
-            return 0.0
-        path_a = a.path_to_root()
-        ancestors_a = {id(n): i for i, n in enumerate(path_a)}  # node_id → depth
-        depth_b = 0
-        node_b: Breakout | None = b
-        while node_b is not None and id(node_b) not in ancestors_a:
-            depth_b += node_b.length_from_parent
-            node_b = node_b.parent
-        if node_b is None:
-            raise ValueError(f"Breakouts {a.id!r} and {b.id!r} have no common ancestor")
-        depth_a = sum(bk.length_from_parent for bk in path_a[: ancestors_a[id(node_b)]])
-        return depth_a + depth_b
+        left = a.path_to_root()
+        ancestors = {id(node): i for i, node in enumerate(left)}
+        right = b.path_to_root()
+        for i, node in enumerate(right):
+            if id(node) in ancestors:
+                return left[: ancestors[id(node)] + 1] + right[:i][::-1]
+        raise ValueError(f"Breakouts {a.id!r} and {b.id!r} have no common ancestor")
+
+    def distance(self, a: Breakout, b: Breakout) -> float | None:
+        lengths = _sections(self.path(a, b))
+        return None if None in lengths else sum(lengths, 0.0)
 
     def attachment_for(self, endpoint: AttachmentEndpoint) -> Attachment | None:
         """Return the Attachment covering this endpoint, or None.
@@ -175,3 +188,69 @@ class Bundle:
 
     def _children_of(self, node: Breakout) -> list[Breakout]:
         return [bk for bk in self._breakouts if bk.parent is node]
+
+
+def _sections(path: list[Breakout]) -> tuple[float | None, ...]:
+    return tuple((a if a.parent is b else b).length_from_parent for a, b in zip(path, path[1:]))
+
+
+@dataclass(frozen=True)
+class Route:
+    """Physical path in run order, before unit conversion and cut allowances."""
+
+    status: str
+    from_target: str
+    to_target: str
+    from_bundle: str | None
+    to_bundle: str | None
+    from_leg: float | None
+    to_leg: float | None
+    breakouts: tuple[str, ...] = ()
+    sections: tuple[float | None, ...] = ()
+
+    @property
+    def length(self) -> float | None:
+        if self.from_leg is None or self.to_leg is None or not self.breakouts or None in self.sections:
+            return None
+        return self.from_leg + sum(self.sections, 0.0) + self.to_leg
+
+
+def _target_name(endpoint: AttachmentEndpoint, attachment: Attachment | None) -> str:
+    if attachment:
+        return describe_attachment_target(attachment.target)
+    if isinstance(endpoint, Pin):
+        owner = endpoint._connector or endpoint._component
+        return describe_attachment_target(owner) if owner else endpoint_label(endpoint)
+    return describe_attachment_target(endpoint)
+
+
+def resolve_route(harness: Harness, start: AttachmentEndpoint, end: AttachmentEndpoint) -> Route:
+    """Choose a split run's disconnect attachment from the device's bundle."""
+    a = harness._attachment_for(start)
+    b = harness._attachment_for(end)
+    # Without the device attachment, a global lookup might select the opposite half.
+    if isinstance(start, Disconnect):
+        a = b.breakout.bundle.attachment_for(start) if b else None
+    elif isinstance(end, Disconnect):
+        b = a.breakout.bundle.attachment_for(end) if a else None
+    path = []
+    sections = ()
+    if a is None or b is None:
+        status = "unattached" if a is b else ("missing_from" if a is None else "missing_to")
+    elif a.breakout.bundle is not b.breakout.bundle:
+        status = "different_bundles"
+    else:
+        path = a.breakout.bundle.path(a.breakout, b.breakout)
+        sections = _sections(path)
+        status = "unmeasured" if None in (a.leg_length, b.leg_length, *sections) else "resolved"
+    return Route(
+        status,
+        _target_name(start, a),
+        _target_name(end, b),
+        a.breakout.bundle.name if a else None,
+        b.breakout.bundle.name if b else None,
+        a.leg_length if a else None,
+        b.leg_length if b else None,
+        tuple(node.id for node in path),
+        sections,
+    )

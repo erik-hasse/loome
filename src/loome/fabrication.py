@@ -18,7 +18,8 @@ from ._internal.shields import (
     segments_for_shield,
 )
 from ._internal.systems import resolve_system as _resolve_system
-from .buses import _can_pin_pairs, routed_length
+from .bundles import Route, resolve_route
+from .buses import _can_pin_pairs
 from .disconnects import DisconnectPin
 from .model import (
     Component,
@@ -117,6 +118,7 @@ class FabricationPlan:
     _shield_ids: dict[int, str] = field(default_factory=dict, repr=False)
     cavities: dict[str, list[CavityBinding]] = field(default_factory=dict)
     can_ends: dict[int, list[CanEnd]] = field(default_factory=dict)
+    routes: dict[str, Route] = field(default_factory=dict)
 
     def disconnect_pins(self, label: str) -> list[dict[str, str]]:
         """Stable physical pinout for revision comparison and builder progress."""
@@ -273,6 +275,13 @@ def plan_fabrication(
     validate_labels = segment_ids is not None or harness._wire_id_assignment is not None
     identities = {}
     segment_labels = {}
+    routes = {}
+
+    def measure(label, start, end):
+        route = resolve_route(harness, start, end)
+        routes[label] = route
+        return route.length
+
     legacy_runs = {}
     cavities = defaultdict(list)
     can_ends = defaultdict(list)
@@ -307,7 +316,6 @@ def plan_fabrication(
                         raise ValueError(f"Multiple disconnects on the same CAN hop in {cbl.name!r}")
 
         for i, (dev_a, dev_b) in enumerate(zip(cbl.devices, cbl.devices[1:]), start=1):
-            length = routed_length(harness, dev_a, dev_b)
             base_id = can_pair_ids.get((id(cbl), id(dev_a), id(dev_b))) or f"{cbl.name}-{i}"
             pair = (id(dev_a), id(dev_b))
             disc = pair_disc.get(pair)
@@ -327,7 +335,7 @@ def plan_fabrication(
                         conductors=2,
                         gauge=gauge,
                         color="W",
-                        length=length,
+                        length=measure(base_id, dev_a, dev_b),
                         from_label=from_lbl,
                         to_label=to_lbl,
                         has_drain=True,
@@ -341,7 +349,7 @@ def plan_fabrication(
                     conductors=2,
                     gauge=gauge,
                     color="W",
-                    length=routed_length(harness, dev_a, disc),
+                    length=measure(base_id + "A", dev_a, disc),
                     from_label=from_lbl,
                     to_label=disc_label,
                     has_drain=True,
@@ -352,7 +360,7 @@ def plan_fabrication(
                     conductors=2,
                     gauge=gauge,
                     color="W",
-                    length=routed_length(harness, dev_b, disc),
+                    length=measure(base_id + "B", disc, dev_b),
                     from_label=disc_label,
                     to_label=to_lbl,
                     has_drain=True,
@@ -398,7 +406,7 @@ def plan_fabrication(
                 conductors=len(bucket),
                 gauge=_dominant(gauges),
                 color=_dominant(colors) or "W",
-                length=harness.resolved_length(first),
+                length=None,
                 from_label=_endpoint_label(start),
                 to_label=_endpoint_label(end),
                 has_drain=sg.drain is not None or sg.drain_remote is not None,
@@ -428,21 +436,20 @@ def plan_fabrication(
                 legacy_row = None
             pins = [seg.disconnect_pin for seg in bucket]
             if not any(pins):
+                row.length = measure(cable_id, start, end)
                 identities[cable_id] = identity
                 shielded_cables.append(row)
                 labels = (cable_id,)
                 if legacy_row is not None:
-                    legacy_runs[cable_id] = (legacy_row, legacy_identity)
+                    legacy_runs[cable_id] = (replace(legacy_row, length=row.length), legacy_identity)
             else:
                 pin = pins[0]
                 if not pin or not pin._disconnect or any(not p or p._disconnect is not pin._disconnect for p in pins):
                     raise ValueError(f"Cable {cable_id!r} has inconsistent disconnect coverage")
                 disc = pin._disconnect
                 disc_name = disc.label or disc.id
-                lengths = harness.resolved_sides(first) or (None, None)
-                if reverse:
-                    lengths = lengths[::-1]
                 labels = (cable_id + "A", cable_id + "B")
+                lengths = (measure(labels[0], start, disc), measure(labels[1], disc, end))
                 for label, length, from_label, to_label in (
                     (labels[0], lengths[0], row.from_label, disc_name),
                     (labels[1], lengths[1], disc_name, row.to_label),
@@ -481,8 +488,9 @@ def plan_fabrication(
 
         if seg.disconnect_pin is not None and seg.disconnect_pin._can_bus is None:
             segment_labels[id(seg)] = (wid + "A", wid + "B")
-            sides = harness.resolved_sides(seg) or (None, None)
-            len_a, len_b = sides
+            disc = seg.disconnect_pin._disconnect
+            len_a = measure(wid + "A", seg.end_a, disc)
+            len_b = measure(wid + "B", disc, seg.end_b)
             disc_label = _disconnect_pin_label(seg.disconnect_pin)
             row_pairs = [
                 (f"{wid}A", len_a, _endpoint_label(seg.end_a), disc_label),
@@ -504,7 +512,7 @@ def plan_fabrication(
             continue
 
         segment_labels[id(seg)] = (wid,)
-        length = harness.resolved_length(seg)
+        length = measure(wid, seg.end_a, seg.end_b)
         wires.append(
             WireRun(
                 wire_id=wid,
@@ -613,6 +621,7 @@ def plan_fabrication(
         _shield_ids=shield_ids or {},
         cavities=dict(cavities),
         can_ends=dict(can_ends),
+        routes=routes,
     )
     seen = set()
     for label, run in plan.runs():

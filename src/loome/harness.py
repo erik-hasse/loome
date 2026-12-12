@@ -10,13 +10,13 @@ from typing import TYPE_CHECKING, Generator, NamedTuple
 if TYPE_CHECKING:
     from .wire_ids import WireIdAssignment
 
-from ._internal.attachments import AttachmentEndpoint
+from ._internal.attachments import AttachmentEndpoint, describe_attachment_target
 from ._internal.class_wiring import ClassWiring
 from ._internal.endpoints import endpoint_description, segment_fingerprint
 from ._internal.nets import NetIndex
 from ._internal.shields import segment_shield_groups
 from ._internal.source import LocatedError
-from .bundles import Attachment, Bundle
+from .bundles import Attachment, Bundle, resolve_route
 from .buses import CanBusLine
 from .disconnects import Disconnect
 from .lengths import LengthPolicy
@@ -452,14 +452,7 @@ class Harness:
                 return None
             return len_a + len_b
 
-        att_a = self._attachment_for(seg.end_a)
-        att_b = self._attachment_for(seg.end_b)
-        if att_a is None or att_b is None:
-            return None
-        if att_a.breakout.bundle is not att_b.breakout.bundle:
-            return None
-        bundle = att_a.breakout.bundle
-        return att_a.leg_length + bundle.distance(att_a.breakout, att_b.breakout) + att_b.leg_length
+        return resolve_route(self, seg.end_a, seg.end_b).length
 
     def resolved_sides(self, seg: WireSegment) -> tuple[float | None, float | None] | None:
         """For a segment with a Disconnect, return (side_a, side_b) physical lengths.
@@ -475,16 +468,9 @@ class Harness:
             return None
         disc = dpin._disconnect
 
-        def _side(end) -> float | None:
-            bundle, ep_att = self._bundle_attachment_for(end)
-            if bundle is None or ep_att is None or disc is None:
-                return None
-            disc_att = bundle.attachment_for(disc)
-            if disc_att is None:
-                return None
-            return ep_att.leg_length + bundle.distance(ep_att.breakout, disc_att.breakout) + disc_att.leg_length
-
-        return (_side(seg.end_a), _side(seg.end_b))
+        if disc is None:
+            return (None, None)
+        return resolve_route(self, seg.end_a, disc).length, resolve_route(self, disc, seg.end_b).length
 
     def acknowledge_can_topology(self, connector: Connector, *, reason: str, bus: CanBusLine | None = None) -> None:
         """Acknowledge one omitted connector or one missing attachment on a specific CAN bus."""
@@ -498,6 +484,15 @@ class Harness:
 
     def _bundle_warnings(self, segments: list[WireSegment] | tuple[WireSegment, ...]) -> list[str]:
         warnings: list[str] = []
+        for bundle in self.bundles:
+            for point in bundle.breakouts:
+                if point.parent and point.length_from_parent is None:
+                    warnings.append(f"Bundle {bundle.name!r}: unmeasured trunk {point.parent.id} to {point.id}")
+                for att in point.attachments:
+                    if att.leg_length is None:
+                        warnings.append(
+                            f"Bundle {bundle.name!r}: unmeasured leg to {describe_attachment_target(att.target)}"
+                        )
         for seg in segments:
             bundle_a, att_a = self._bundle_attachment_for(seg.end_a)
             bundle_b, att_b = self._bundle_attachment_for(seg.end_b)

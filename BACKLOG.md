@@ -2,9 +2,11 @@
 
 ## Resume here
 
-Phase 3 starts with incremental routing for the N14EV fuselage. See the
-[measurement guide and worksheets](docs/fuselage-routing.md). The next software change is a
-routing coverage report that works with partially measured bundles. Keep the installed
+Phase 3 focuses on reusable software features. Use [the routing demo](examples/partial_routing.py)
+for UX and tests. Van’s RV-14 sheet 55-02 illustrates shared trunks, separate left and right
+paths, intermediate branches and remote disconnects. Use it as design inspiration only.
+Keep aircraft-specific routing and measurements outside this implementation track.
+Next, report trunk occupancy by section. Keep the installed
 N14EV constraints in [AGENTS.md](AGENTS.md) in force across every milestone.
 Update this list with completed work, remaining scope and regression tests.
 
@@ -35,12 +37,11 @@ The phase sequence sets priorities. The effort groupings below are reference not
 ## Phase 3 checklist
 
 - [x] Inventory the fuselage side of all five wing disconnects for both N14EV variants.
-- [ ] Report coverage by physical run and disconnect side. Identify missing endpoints,
+- [x] Report coverage by physical run and disconnect side. Identify missing endpoints,
   unknown dimensions and disconnected paths. Preserve explicit zeros. Show both routed and cut lengths.
-- [ ] Support partially measured trunk sections and endpoint legs. Test a resolved fuselage
+- [x] Support partially measured trunk sections and endpoint legs. Test a resolved fuselage
   side with the wing side unknown, multi-conductor cables, CAN hops and shared branches.
-- [ ] Model measured fuselage paths incrementally, starting with one wing-root branch.
-  Keep dimensions in one place and recheck both registries and installed-wing fixtures.
+  See `tests/test_routing.py` and `tests/test_cli.py`.
 - [ ] Show trunk occupancy, bundle diameter estimates with explicit inputs, passthroughs
   and dimensioned drawings. Count each cable once per traversed section.
 - [ ] Add mating halves and oriented connector-face views with unused cavities and contact data.
