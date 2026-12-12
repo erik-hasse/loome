@@ -58,7 +58,7 @@ def _termination_rows(harness: Harness, *, plan=None, owner=None):
         return endpoint_label(matches[0] if len(matches) == 1 else endpoint, harness)
 
     for component, connector, pin, effective in plan.graph.pins:
-        if owner is not None and pin._connector is not owner:
+        if owner is not None and (pin._connector or component) is not owner:
             continue
         row = dict.fromkeys(_FIELDS)
         row.update(component=component.label, connector=connector, pin=pin.number, signal=pin.signal_name)

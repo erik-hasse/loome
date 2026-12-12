@@ -1,8 +1,11 @@
 from loome import ARINC429, HSDB, RS232, CanBus, Component, Connector, DifferentialPair, Pin
 
+from ._faces import dsub
+
 
 class GDU116B(Component):
     class J1011(Connector):
+        face = dsub("DE9")
         can = CanBus(1, 2)
         bat_power = Pin(3, "Battery Power")
         rs232_6 = RS232(4, 5, 6)
@@ -11,6 +14,7 @@ class GDU116B(Component):
         ground = Pin(9, "Ground")
 
     class J1012(Connector):
+        face = dsub("DD50", reserved=(8,))
         mono_audio_out_high = Pin(1, "Mono Audio Out High")
         mono_audio_out_low = Pin(18, "Mono Audio Out Low")
 
@@ -52,6 +56,7 @@ class GDU116B(Component):
 
 class GDU116C(GDU116B):
     class J1013(Connector):
+        face = dsub("HD62", right=True, reserved=(8, 9, 29, 30))
         power = Pin(1, "Power")
         ground = Pin(22, "Ground")
 
@@ -100,6 +105,7 @@ class GDU116C(GDU116B):
         pps_io_2_low = Pin(40, "PPS IO 2 Low")
 
     class J1015(Connector):
+        face = dsub("DD50", right=True, reserved=(16, 17, 34))
         power_1 = Pin(1, "Power 1")
         power_2 = Pin(18, "Power 2")
         power_3 = Pin(35, "Power 3")

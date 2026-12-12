@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 
 from .._internal.endpoints import endpoint_label
 from ..checks import build_checks
+from ..connectors import equipment_faces
 from ..faces import build_faces
 from ..model import SpliceNode, Terminal
 from ..terminations import _termination_rows
@@ -108,7 +109,7 @@ def _terminations(work):
         name = row["component"]
         if row["connector"]:
             name += "." + row["connector"]
-            connectors.add(name)
+        connectors.add(name)
         dest = row["destination"]
         if row["disconnect"] is not None:
             signals[key, row["disconnect"], str(row["disconnect_pin"])] = row["signal"]
@@ -181,9 +182,7 @@ def render_worksheet(work: WorkSelection, *, isolation=False) -> str:
     section("Continuity", _records(checks, "continuity"))
     section("Manual review", _records(checks, "review"))
     section("Isolation candidates", _records(checks, "isolation"))
-    declared = any(d.mating for d in h.disconnects) or any(
-        c.face is not None for comp in h.components for c in comp._connectors.values()
-    )
+    declared = any(d.mating for d in h.disconnects) or any(equipment_faces(h))
     if declared:
         diagrams = []
         for face in build_faces(h):

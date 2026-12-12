@@ -242,7 +242,8 @@ joint = Disconnect("D1", mating=MatingPair(plug, mate, first_sides={1: "A", 2: "
   half. You can define the second face explicitly with matching mirrored coordinates.
   The contact column describes hardware type, including the type accepted at an empty slot.
 - On an equipment `Connector` subclass, set `face = ConnectorFace(...)` using the equipment's
-  own mating view. A face must include every declared pin. Unwired positions default to
+  own mating view. On a `Component`, `face` describes just the direct pins. Select it by
+  component label alone. A face must include every declared pin. Unwired positions default to
   unused, and wiring a reserved cavity raises a validation error.
 - `build_faces(harness, name=None)` returns `FaceSheet` records with `FacePosition` entries.
   JSON uses mating coordinates and separates printable `markings` from `notes` such as
@@ -250,6 +251,23 @@ joint = Disconnect("D1", mating=MatingPair(plug, mate, first_sides={1: "A", 2: "
 - Changing an assigned disconnect half, housing part number or contact changes the revision
   comparison and builder plan key. Legacy progress without housing assignments cannot be
   migrated automatically for these pairs.
+
+#### N14EV Axis equipment drawings
+
+Run `loome faces examples/n14ev_axis/avionics_harness.py --check-wire-ids -o axis-faces.svg`.
+The mating view looks at the **unit**. For D-subs rotate the wide edge up, including
+the inverted GMU 11. The opposite view is mirrored. CAN ports with only a schematic
+stub have unused cavities. No wing housing, contact or part number is inferred.
+
+| Unit | Drawing used for numbering and orientation |
+| --- | --- |
+| GDU 116, GEA 24, GSA 28, GAD 27 | Garmin AXIS 190-03123-20 rev 1, figs A-4–7, A-16–19, A-22–24 |
+| GSU 25 | Garmin G3X 190-01115-01 rev AQ, figs 26-25–26 |
+| G5, GMC 507, GMU 11 | Garmin G5 installation manual, figs 5-1, C-3 and D-2. See also AXIS tables A-49 and A-78 for pin functions. |
+| GDL 51R | Garmin GDL 5XR installation manual, figs 4-3 and 4-4 |
+| GCO 14, GTR 205xR | AXIS figs A-36 and A-38. GTR serial TX/RX/ground now use 5/46/26 per AXIS table A-133 and GTR table 5-2. Pin 35 is used for the COM2 strap in the AXIS interconnect. |
+| GTX 45R | Garmin GTX 35R/45R installation manual rev 3, tables 5-1 and 5-2 and adjacent rear views |
+| ACK E-04 | [Section 6, figs 11–13](https://www.ackavionics.com/wp-content/uploads/2018/03/E-04_REV_1.8_SINGLE_PAGE.pdf#page=8). The unit mating view matches the cable jack solder cups with the wide tab rotated up. |
 
 ### What crosses each trunk section?
 

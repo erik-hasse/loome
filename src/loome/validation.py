@@ -10,7 +10,7 @@ from ._internal.endpoints import endpoint_description, segment_fingerprint
 from ._internal.source import SourceLocation
 from .bundles import resolve_route
 from .buses import _can_pin_pairs
-from .connectors import ConnectorFace
+from .connectors import equipment_faces
 from .model import CircuitBreaker, Connector, Fuse, GroundSymbol, Pin, ShieldDrainTerminal, SupplyTerminal, WireColor
 from .ports import RS232, Thermocouple
 from .protection import protected_net
@@ -337,18 +337,17 @@ def _face_diagnostics(harness: Harness, graph: ResolvedGraph) -> list[Diagnostic
                 diagnostics.append(Diagnostic("connector-face", f"{name} cavity {key}: {problem}", "error"))
 
     keys = set()
-    for component in harness.components:
-        for name, connector in component._connectors.items():
-            if not isinstance(connector.face, ConnectorFace):
-                continue
-            keys.add(f"{component.label}.{name}")
-            pins = [b for b in graph.pins if b.pin._connector is connector]
-            check(
-                f"{component.label}.{name}",
-                connector.face,
-                {str(b.pin.number) for b in pins},
-                {str(b.pin.number) for b in pins if graph.connections_for(b.effective)},
-            )
+    for key, owner in equipment_faces(harness):
+        if key in keys:
+            diagnostics.append(Diagnostic("connector-face", f"Ambiguous connector name {key!r}", "error"))
+        keys.add(key)
+        pins = [b for b in graph.pins if (b.pin._connector or b.component) is owner]
+        check(
+            key,
+            owner.face,
+            {str(b.pin.number) for b in pins},
+            {str(b.pin.number) for b in pins if graph.connections_for(b.effective)},
+        )
     for disc in harness.disconnects:
         if disc.mating and (disc.id in keys or sum(d.id == disc.id for d in harness.disconnects) > 1):
             diagnostics.append(Diagnostic("connector-face", f"Ambiguous connector name {disc.id!r}", "error"))

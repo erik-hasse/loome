@@ -174,3 +174,27 @@ def test_existing_pin_called_face_is_not_housing_metadata():
     assert not validate(h)
     with pytest.raises(ValueError, match="No faces declared"):
         build_faces(h)
+
+
+def test_axis_unit_views_and_unused_can_ports(repo_root):
+    spec = repo_root / "examples/n14ev_axis/avionics_harness.py"
+    h = load_spec(spec)
+    assign_wire_ids(h, spec, persist=False, check=True)
+    sheets = {s.connector: {int(p.number): p for p in s.positions} for s in build_faces(h)}
+    assert len(sheets) == 26
+    radio = sheets["GTR 205xR - Com Radio"]
+    assert radio[35].notes == ("local",)
+    assert radio[26].signal == "RS-232 GND"
+    assert radio[36].signal == "Speaker Audio Out Low"
+    assert sheets["GCO14 - CO Sensor"][4].x == 0
+    pfd = "GDU 116NC - PFD, Nav/Com."
+    assert sheets[pfd + "J1011"][1].status == "unused"
+    assert sheets[pfd + "J1012"][8].status == "reserved"
+    assert sheets[pfd + "J1012"][1].x < sheets[pfd + "J1012"][17].x
+    assert sheets[pfd + "J1013"][1].x > sheets[pfd + "J1013"][21].x
+    assert sheets[pfd + "J1015"][1].x > sheets[pfd + "J1015"][17].x
+    assert sheets["GSU 25C - Air Data.J252"][1].notes == ("unmarked",)
+    assert sheets["GMU 11 - Magnetometer.J111"][1].x == 0
+    assert sheets["GEA24B - Engine Indication.J242"][1].x == 12
+    din = sheets["ACK E-04 ELT.DIN"]
+    assert [p.number for p in sorted(din.values(), key=lambda p: (p.y, p.x))] == ["4", "1", "3", "2"]

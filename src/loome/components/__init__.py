@@ -1,3 +1,4 @@
+from loome.connectors import Cavity, ConnectorFace
 from loome.model import Component, Connector, Pin
 from loome.ports import GPIO, Thermocouple
 
@@ -66,6 +67,10 @@ class Fan(Component):
 class ACKE04(Component):
     class DIN(Connector):
         # ACK E-04 installation manual, section 6, figures 11–13.
+        # The unit mating face matches the jack solder view, rotated wide tab up.
+        face = ConnectorFace(
+            "ELT unit · wide tab up", (Cavity(1, 1, 0), Cavity(2, 1, 1), Cavity(3, 0, 1), Cavity(4, 0, 0))
+        )
         aircraft_power = Pin(1, "Aircraft Power")
         test = Pin(2, "GPS Data Test")
         gps_rx = Pin(4, "GPS RS-232 In")

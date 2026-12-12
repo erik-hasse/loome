@@ -48,6 +48,16 @@ class ConnectorFace:
         return ConnectorFace(name, tuple(replace(c, contact="") for c in self.mirrored()), part_number, contact)
 
 
+def equipment_faces(harness):
+    """Use the component label alone for a face covering its direct pins."""
+    for component in harness.components:
+        if isinstance(component.face, ConnectorFace):
+            yield component.label, component
+        for slot, connector in component._connectors.items():
+            if isinstance(connector.face, ConnectorFace):
+                yield f"{component.label}.{slot}", connector
+
+
 @dataclass(frozen=True)
 class MatingPair:
     first: ConnectorFace

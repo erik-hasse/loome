@@ -688,6 +688,7 @@ class Connector:
 
 
 class Component:
+    face: ConnectorFace | None = None  # Direct pins only, excluding nested connectors.
     render: bool = True  # set False on a subclass or instance to hide from schematic
     system: str | None = None  # class-level default system code (overridden by ctor kwarg)
 

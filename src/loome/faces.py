@@ -6,7 +6,7 @@ from collections import defaultdict
 from dataclasses import asdict, dataclass
 from typing import TYPE_CHECKING
 
-from .connectors import ConnectorFace
+from .connectors import ConnectorFace, equipment_faces
 from .exports import _render_json
 from .terminations import _termination_rows
 from .validation import _face_diagnostics, _identity_diagnostics
@@ -98,18 +98,18 @@ def build_faces(harness: Harness, name: str | None = None) -> list[FaceSheet]:
     if issues:
         raise ValueError(issues[0].message)
     sheets = []
-    for component in harness.components:
-        for slot, connector in component._connectors.items():
-            key = f"{component.label}.{slot}"
-            if not isinstance(connector.face, ConnectorFace) or name is not None and name != key:
-                continue
-            entries = defaultdict(list)
-            for row in _termination_rows(harness, plan=plan, owner=connector):
-                note = {"local": "local", "can_stub": "CAN stub"}.get(row["status"], "")
-                if row["wire_id"] and not row["label"]:
-                    note = "unmarked"
-                entries[str(row["pin"])].append((row["signal"], row["status"] != "unconnected", row["label"], note))
-            sheets.append(_sheet(key, connector.face, entries))
+    for key, connector in equipment_faces(harness):
+        if name is not None and name != key:
+            continue
+        entries = defaultdict(list)
+        for row in _termination_rows(harness, plan=plan, owner=connector):
+            note = "local" if row["status"] == "local" else ""
+            if row["wire_id"] and not row["label"]:
+                note = "unmarked"
+            entries[str(row["pin"])].append(
+                (row["signal"], row["status"] not in {"unconnected", "can_stub"}, row["label"], note)
+            )
+        sheets.append(_sheet(key, connector.face, entries))
     for disc in harness.disconnects:
         if disc.mating is not None and (name is None or name == disc.id):
             sheets.extend(_disconnect_sheets(disc, plan))

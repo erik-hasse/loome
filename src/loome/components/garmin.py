@@ -1,7 +1,10 @@
 from enum import StrEnum
 
 from loome import ARINC429, GPIO, HSDB, RS232, CanBus, Component, Connector, DifferentialPair, Pin, Thermocouple
+from loome.connectors import Cavity, ConnectorFace
 from loome.constants import Axis
+
+from ._faces import dsub
 
 
 class GAD27(Component):
@@ -11,6 +14,7 @@ class GAD27(Component):
         self.J271.can.low >> self.J271.can_term
 
     class J271(Connector):
+        face = dsub("DD50", reserved=(5, 6, 17, 50))
         can = CanBus(1, 2)
         can_term = Pin(3, "Can Term")
         signal_ground = Pin(4, "Signal Ground")
@@ -73,6 +77,7 @@ class GAD27(Component):
         discrete_in_9 = Pin(49, "Discrete In 9  ")
 
     class J272(Connector):
+        face = dsub("DA15", reserved=(7, 8, 15))
         pitch_trim_power_in = Pin(1, "Pitch Trim Power In")
         pitch_trim_power_gnd = Pin(2, "Pitch Trim Power Ground")
         roll_trim_power_in = Pin(3, "Roll Trim Power In")
@@ -195,6 +200,7 @@ class GEA24(Component):
         self.J241.can.terminate()
 
     class J241(Connector):
+        face = dsub("DE9", reserved=(3,))
         can = CanBus(1, 2)
         rs232 = RS232(5, 4, 9)  # tx, rx, gnd
         aircraft_power_1 = Pin(7, "Aircraft Power 1")
@@ -202,6 +208,7 @@ class GEA24(Component):
         ground = Pin(6, "Ground")
 
     class J242(Connector):
+        face = dsub("DB25", right=True, reserved=(1,))
         egt1 = Thermocouple(25, 13, "EGT 1")
         egt2 = Thermocouple(23, 11, "EGT 2")
         egt3 = Thermocouple(21, 9, "EGT 3")
@@ -216,6 +223,7 @@ class GEA24(Component):
         cht6 = Thermocouple(14, 2, "CHT 6")
 
     class J243(Connector):
+        face = dsub("DC37", reserved=(11,))
         fuel_pressure_12v = GPIO(3, 2, 1, "Fuel Pressure 12V")
         fuel_pressure_5v = GPIO(4, 2, 1, "Fuel Pressure 5V")
 
@@ -247,6 +255,7 @@ class GEA24(Component):
         shunt_1_high = Pin(37, "Shunt 1 High")
 
     class J244(Connector):
+        face = dsub("DD50", reserved=(3, 4))
         system_id_1a = Pin(1, "System ID 1A")
         system_id_1b = Pin(2, "System ID 1B/Ground")
 
@@ -292,6 +301,7 @@ class GMC507(Component):
         self.J7001.can_term_1 >> self.J7001.can_term_2
 
     class J7001(Connector):
+        face = dsub("HD15", right=True, reserved=(5, 12, 13, 14))
         unit_id_1 = Pin(1, "Unit ID 1")
         unit_id_2 = Pin(2, "Unit ID 2")
         can = CanBus(3, 4)
@@ -311,6 +321,7 @@ class GMU11(Component):
         self.J111.can.terminate()
 
     class J111(Connector):
+        face = dsub("DE9", reserved=(4, 5))
         can = CanBus(1, 2)
         unit_id = Pin(3, "Unit ID")
         signal_ground = Pin(6, "Signal Ground")
@@ -320,6 +331,7 @@ class GMU11(Component):
 
 
 class _BaseJ281(Connector):
+    face = dsub("DA15")
     can = CanBus(1, 2)
     can_term_1 = Pin(3, "Can Term 1")
     can_term_2 = Pin(4, "Can Term 2")
@@ -386,6 +398,7 @@ class GSU25(Component):
         self.J251.can.terminate()
 
     class J251(Connector):
+        face = dsub("DE9", reserved=(3,))
         can = CanBus(1, 2)
         rs232 = RS232(5, 4, 9)
         aircraft_power_1 = Pin(7, "Aircraft Power 1")
@@ -393,6 +406,7 @@ class GSU25(Component):
         ground = Pin(6, "Ground A")
 
     class J252(Connector):
+        face = dsub("DA15", reserved=(8,))
         oat_probe_power = Pin(1, "OAT Probe Power")
         oat_probe_high = Pin(2, "OAT Probe High")
         oat_probe_low = Pin(3, "OAT Probe Low")
@@ -488,6 +502,7 @@ class GTR20(Component):
 
 
 class GDL51R(Component):
+    face = dsub("DA15", reserved=(1, 2, 3, 4))
     rs232_2 = RS232(5, 6, 12, name="RS 232 2")
     rs232_1 = RS232(7, 8, 11, name="RS 232 1")
     ground = Pin(9, "Ground")
@@ -619,11 +634,17 @@ class GTX45R(Component):
     """Remote Transponder"""
 
     class P3251(_BaseP3251):
+        face = dsub(
+            "HD62",
+            right=True,
+            reserved=(3, 10, 11, 12, 13, 16, 19, 25, 32, 33, 34, 35, 37, 39, 40, 46, 47, 53, 54, 55, 56, 57, 58),
+        )
         time_mark_a = Pin(4, "Time Mark A")
         time_mark_b = Pin(26, "Time Mark B")
         gps_keep_alive = Pin(60, "GPS Keep Alive")
 
     class P3252(Connector):
+        face = dsub("HD15", right=True, reserved=(13, 14))
         hsdb_1 = HSDB(6, 1, 7, 2, name="HSDB 1")
         hsdb_2 = HSDB(8, 3, 9, 4, name="HSDB 2")
         rs232_4 = RS232(5, 10, 15, name="RS232 4")
@@ -635,6 +656,7 @@ class G5(Component):
         self.J51.can.terminate()
 
     class J51(Connector):
+        face = dsub("DE9")
         can = CanBus(1, 2)
         unit_id = Pin(3, "Unit ID")
         rs232 = RS232(5, 4, 6)
@@ -652,6 +674,9 @@ class ConfigModule(Component):
 
 
 class GTR205xR(Component):
+    # AXIS A-38 / A-133. The COM2 interconnect explicitly straps 14 to 35.
+    face = dsub("HD62", right=True, reserved=(2,))
+
     def __init__(self, name: str, com_id: int | None = None):
         super().__init__(name)
         self.com_id = com_id
@@ -660,7 +685,7 @@ class GTR205xR(Component):
 
     config_module_clock = Pin(1, "Config Module Clock")
     hsdb = HSDB(4, 3, 25, 24, name="HSDB")
-    rs232 = RS232(46, 5, 36, name="RS-232")
+    rs232 = RS232(5, 46, 26, name="RS-232")
     mic_4_audio_in_high = Pin(6, "Mic 4 Audio In High")
     mic_3_audio_in_high = Pin(7, "Mic 3 Audio In High")
     headset_3_4_audio_out_right = Pin(8, "Headset 3/4 Audio Out Right")
@@ -720,6 +745,8 @@ class GTR205xR(Component):
 
 class GCO14(Component):
     """Carbon Monoxide Detector"""
+
+    face = ConnectorFace("P1000 · latch up", tuple(Cavity(n, 4 - n, 0) for n in range(1, 5)))
 
     ground = Pin(1, "Ground")
     clock = Pin(2, "Clock")
