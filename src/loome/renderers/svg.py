@@ -40,6 +40,7 @@ from .primitives import (
     _draw_terminal,
     _remote_label,
 )
+from .terminal_wiring import draw_terminal_wiring, plan_terminal_wiring
 from .wires import _DRAIN_PIN_COLOR, _REMOTE_BOX_X, _draw_bullet_and_drop, _draw_pin_row, _draw_remote_box
 
 
@@ -492,6 +493,7 @@ def _draw_schematic(harness, layout, output_path, colored, component, builder):
 
     min_term_cx = _compute_min_term_cx(layout, harness)
 
+    terminal_wiring = plan_terminal_wiring(harness, layout, colored) if component is None else None
     if component is not None:
         sect_rect = layout.section_rects[id(component)]
         vb_y = sect_rect.y - MARGIN
@@ -500,9 +502,11 @@ def _draw_schematic(harness, layout, output_path, colored, component, builder):
         components_to_render = [component]
         bg = draw.Rectangle(0, vb_y, layout.canvas_width, vb_h, fill="white")
     else:
-        dwg = draw.Drawing(layout.canvas_width, layout.canvas_height)
+        canvas_width = terminal_wiring.canvas_width if terminal_wiring else layout.canvas_width
+        canvas_height = terminal_wiring.canvas_height if terminal_wiring else layout.canvas_height
+        dwg = draw.Drawing(canvas_width, canvas_height)
         components_to_render = [c for c in harness.components if c.render]
-        bg = draw.Rectangle(0, 0, layout.canvas_width, layout.canvas_height, fill="white")
+        bg = draw.Rectangle(0, 0, canvas_width, canvas_height, fill="white")
 
     shared_terminal_plans = _shared_terminal_plans(layout, components_to_render)
     shared_terminal_segment_ids = {
@@ -683,6 +687,9 @@ def _draw_schematic(harness, layout, output_path, colored, component, builder):
                 y_top = min(r.rect.y for r in term_rows)
                 y_bot = max(r.rect.y + r.rect.h for r in term_rows)
                 _draw_can_term_box(dwg, wx + _CAN_TERM_BOX_CX, y_top, y_bot)
+
+    if terminal_wiring is not None:
+        draw_terminal_wiring(dwg, terminal_wiring, colored)
 
     dwg.save_svg(str(output_path))
 

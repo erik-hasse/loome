@@ -120,7 +120,9 @@ and leave the printable `label` blank. The schematic identifies the cable as unl
 
 ### `loome render <spec>`
 
-Renders a schematic SVG showing all components, connectors, pins, and wire connections.
+Whole-harness schematics include a **Terminal wiring** section for terminal and splice connections
+that have no visible pin row. Each side of a disconnect has its own routed length and builder control.
+Per-component drawings keep their pin-centered layout.
 
 | Flag | Default | Description |
 |------|---------|-------------|

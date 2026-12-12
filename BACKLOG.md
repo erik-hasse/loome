@@ -78,10 +78,8 @@ Keep installed N14EV constraints in [AGENTS.md](AGENTS.md) in force across every
   inside it, respecting `positions`. Groups that aren't attached fall back to the current
   per-fuse behavior.
 
-- [ ] **Terminal-to-terminal schematic rendering** — terminal endpoints can now be wired directly
-  (`bus >> fuse`, `fuse >> splice`) and are included in BOM/segments, but schematic rendering
-  still needs an explicit design for terminal-only wires that are not anchored by a pin row.
-  Bus/fuse feed chains should render visibly instead of existing only as metadata.
+- [x] Show unanchored terminal and splice runs in whole-harness drawings, including disconnect sides.
+  See `test_terminal_wiring_render.py`.
 
 - [ ] **Export compatibility** — document JSON schemas, versioning and migration policy for downstream tools.
 
