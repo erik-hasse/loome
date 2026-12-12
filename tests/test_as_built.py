@@ -19,7 +19,9 @@ def test_wing_registry_and_physical_sides(example, tmp_path):
     spec = root / "examples" / example / "avionics_harness.py"
     harness = load_spec(spec)
     assignment = assign_wire_ids(harness, spec, persist=False, check=True)
-    assert not assignment.orphans
+    # Retired Axis ELT switch feed and multi-destination cable. No wing IDs may retire.
+    retired = {"EMR22R06", "EMR22SH02"} if example == "n14ev_axis" else set()
+    assert {entry.id for entry in assignment.orphans} == retired
     fingerprints = {e.id: e.fingerprint for e in assignment.entries}
     for label, fingerprint in expected["labels"].items():
         assert fingerprints[label] == fingerprint

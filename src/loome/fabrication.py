@@ -387,7 +387,8 @@ def plan_fabrication(
         segs = _segments_for_shield(sg, all_segments)
         if not segs:
             continue
-        buckets = _bucket_by_instance_pair(segs)
+        # A fan-out cable follows its first conductor to the breakout.
+        buckets = [segs] if sg.single_cable else _bucket_by_instance_pair(segs)
         rows_for_sg: list[CableRun] = []
         # The wire_id is assigned to the ShieldGroup (and its members) by
         # wire_ids.assign_wire_ids; fall back to the legacy synthetic id only

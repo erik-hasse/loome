@@ -339,6 +339,7 @@ class ShieldGroup:
     wire_id: str = field(default="", init=False, repr=False, compare=False)
     cable_only: bool = False  # group pins for layout but skip oval/palette (twisted pairs, etc.)
     marked: bool = True
+    single_cable: bool = False
 
 
 _active_shield_stack: ContextVar[tuple[ShieldGroup, ...]] = ContextVar("shield_stack", default=())
@@ -442,6 +443,7 @@ class Shield:
 
     Wraps ``connect()`` calls to group the resulting wire segments under a single
     shield foil. Supports optional drain terminals on either or both ends.
+    Use single_cable=True for a fan-out whose first conductor defines the route.
 
     Usage::
 
@@ -457,9 +459,15 @@ class Shield:
         label: str = "",
         *,
         marked: bool = True,
+        single_cable: bool = False,
     ) -> None:
         self._sg = ShieldGroup(
-            label=label, pins=[], marked=marked, drain=resolve_drain(drain), drain_remote=resolve_drain(drain_remote)
+            single_cable=single_cable,
+            label=label,
+            pins=[],
+            marked=marked,
+            drain=resolve_drain(drain),
+            drain_remote=resolve_drain(drain_remote),
         )
         if hasattr(drain, "_connections"):
             _attach_drain_pin(drain, self._sg)

@@ -667,7 +667,13 @@ with Shield(drain=gnd, drain_remote=local) as oat_shield:
     sensor.J1.low.connect(ecu.J2.sense_low)
 ```
 
-All connections inside the `with` block share one shield foil.
+By default the fabrication plan separates conductors by component pair. For a single
+cable that fans out at the end, use `Shield(single_cable=True)`. Put the conductor that
+defines the common route first. Its endpoints determine the reported path and length.
+Allow for the individual tails when planning cuts. The termination schedule and checks
+retain each conductor's actual endpoints. See the [Axis ELT](examples/n14ev_axis/avionics_harness.py).
+The ACK E-04 DIN now exposes `aircraft_power`, `test`, `ground` and `gps_rx` in pin order.
+The remote control uses a separate interface.
 
 ### CAN bus lines
 

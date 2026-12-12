@@ -13,10 +13,13 @@ from loome.wire_ids import harness_builder_key
 
 
 @pytest.mark.parametrize(
-    ("variant", "archived_plan", "changed_runs"),
-    [("n14ev_axis", "cc072eb7ad24cb73", 3), ("n14ev_g3x", "078c753680323dc3", 6)],
+    ("variant", "archived_plan", "elt_plan", "changed_runs"),
+    [
+        ("n14ev_axis", "cc072eb7ad24cb73", "68b980703ad050f3", 0),
+        ("n14ev_g3x", "078c753680323dc3", "f5b55b6050648490", 6),
+    ],
 )
-def test_builder_recognizes_previous_n14ev_plans(variant, archived_plan, changed_runs):
+def test_builder_rejects_pre_elt_n14ev_plans(variant, archived_plan, elt_plan, changed_runs):
     # Full builder hashes from the unmodified plans at b55df64.
     root = Path(__file__).resolve().parents[1]
     spec = root / "examples" / variant / "avionics_harness.py"
@@ -24,7 +27,10 @@ def test_builder_recognizes_previous_n14ev_plans(variant, archived_plan, changed
     assign_wire_ids(harness, spec, persist=False, check=True)
     entries = builder_entries_for_script(harness)
     legacy = builder_legacy_progress(harness, entries)
-    assert legacy["plan"] == archived_plan
+    # The Axis ELT circuit changed and both variants have corrected DIN signal names.
+    # Never certify the old bench records against the revised physical entries.
+    assert archived_plan not in (legacy["plan"], legacy["previous"])
+    assert legacy["plan"] == elt_plan
     assert set(legacy["keys"].values()) == {entry["run_key"] for entry in entries}
     assert sum(old != new for old, new in legacy["keys"].items()) == changed_runs
 

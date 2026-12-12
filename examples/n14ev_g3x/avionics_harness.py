@@ -495,11 +495,11 @@ with System("EMR"):
 
     with elt.DIN as c:
         with Shield(drain_remote="block"):
-            c.remote_switch >> avionics_block_3.elt
+            c.aircraft_power >> avionics_block_3.elt
             c.ground >> gnd
-            c.rs232.rx >> gtn650xi.P1001.rs232_1.tx
+            c.gps_rx >> gtn650xi.P1001.rs232_1.tx
 
-        # TODO: c.rs232_test
+        # TODO: c.test
 
 can_bus = CanBusLine(
     name="CAN Bus",

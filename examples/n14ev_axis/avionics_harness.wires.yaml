@@ -571,21 +571,21 @@ wires:
   fingerprint: Fuse[G5] <-> G5 - Backup Instrument[J51.8]
   system: EMR
   kind: segment
-- id: EMR22R06
-  fingerprint: ELT Switch[1] <-> Fuse[elt]
-  system: EMR
-  kind: segment
 - id: EMR22SH01
   fingerprint: shield:GCO14 - CO Sensor[1] <-> GDU 116NC - PFD, Nav/Com[J1012.49]|GCO14
     - CO Sensor[2] <-> GDU 116NC - PFD, Nav/Com[J1012.33]|GCO14 - CO Sensor[3] <->
     GDU 116NC - PFD, Nav/Com[J1012.50]|GCO14 - CO Sensor[4] <-> GDU 116NC - PFD, Nav/Com[J1012.17]
   system: EMR
   kind: shield
-- id: EMR22SH02
-  fingerprint: shield:ACK E-04 ELT[DIN.1] <-> ELT Switch[2]|ACK E-04 ELT[DIN.3] <->
-    GroundSymbol[GND]|ACK E-04 ELT[DIN.4] <-> GDU 116NC - PFD, Nav/Com[J1012.30]
+- id: EMR22SH07
+  fingerprint: shield:ACK E-04 ELT[DIN.1] <-> Fuse[elt]|ACK E-04 ELT[DIN.3] <-> GroundSymbol[GND]|ACK
+    E-04 ELT[DIN.4] <-> GDU 116NC - PFD, Nav/Com[J1012.30]
   system: EMR
   kind: shield
+- id: EMR24W08
+  fingerprint: ACK E-04 ELT[DIN.2] <-> OffPage[ELT GPS test lead (4 in)]
+  system: EMR
+  kind: segment
 - id: FCTL18B32
   fingerprint: GAD 27 - Flap & Light Controller[TB273.6] <-> GroundSymbol[GND]
   system: FCTL
@@ -835,4 +835,13 @@ wires:
   fingerprint: GAD 27 - Flap & Light Controller[J271.36] <-> Wig Wag Lights[2]
   system: LGHT
   kind: segment
-orphans: []
+orphans:
+- id: EMR22R06
+  fingerprint: ELT Switch[1] <-> Fuse[elt]
+  system: EMR
+  kind: segment
+- id: EMR22SH02
+  fingerprint: shield:ACK E-04 ELT[DIN.1] <-> ELT Switch[2]|ACK E-04 ELT[DIN.3] <->
+    GroundSymbol[GND]|ACK E-04 ELT[DIN.4] <-> GDU 116NC - PFD, Nav/Com[J1012.30]
+  system: EMR
+  kind: shield

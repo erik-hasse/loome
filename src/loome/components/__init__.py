@@ -1,5 +1,5 @@
 from loome.model import Component, Connector, Pin
-from loome.ports import GPIO, RS232, Thermocouple
+from loome.ports import GPIO, Thermocouple
 
 
 class RayAllanTrim(Component):
@@ -65,8 +65,10 @@ class Fan(Component):
 
 class ACKE04(Component):
     class DIN(Connector):
-        remote_switch = Pin(1, "Remote Switch")
-        rs232 = RS232(2, 4, None, name="RS232")
+        # ACK E-04 installation manual, section 6, figures 11–13.
+        aircraft_power = Pin(1, "Aircraft Power")
+        test = Pin(2, "GPS Data Test")
+        gps_rx = Pin(4, "GPS RS-232 In")
         ground = Pin(3, "Ground")
 
 

@@ -63,7 +63,6 @@ from examples.n14ev_axis.sensors import fuel_pressure, left_fuel, manifold_press
 from examples.n14ev_axis.switches import (
     backlight_rheo,
     cabin_light_rheo,
-    elt_switch,
     flaps,
     landing_light_switch,
     nav_strobe_switch,
@@ -71,7 +70,7 @@ from examples.n14ev_axis.switches import (
     toga,
     wig_wag,
 )
-from loome import CanBusLine, Fuse, Harness, Shield, System
+from loome import CanBusLine, Fuse, Harness, OffPageReference, Shield, System
 
 with System("AD"):
     with gsu25.J251 as c:
@@ -447,13 +446,15 @@ with System("EMR"):
         c.can.note("Lightning Protection Module")
 
     with elt.DIN as c:
-        elt_switch.com >> avionics_block_3.elt
-        with Shield(drain_remote=gnd):
-            c.remote_switch >> elt_switch.no
+        # ACK E-04 section 6, figs. 11–13. The RCPI uses a separate modular cable.
+        with Shield(drain_remote=gnd, single_cable=True):
+            c.gps_rx >> pfd.J1012.rs232_2.tx
+            c.aircraft_power >> avionics_block_3.elt
             c.ground >> gnd
-            c.rs232.rx >> pfd.J1012.rs232_2.tx
 
-        # TODO: c.rs232_test
+        (c.test >> OffPageReference("ELT GPS test lead (4 in)")).gauge(24).notes(
+            "Leave free for GPS verification, then insulate and secure to the cable."
+        )
 
     with pfd.J1012 as c:
         with Shield():

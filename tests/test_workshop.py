@@ -3,7 +3,18 @@ import re
 
 import pytest
 
-from loome import Component, Harness, Pin, SpliceNode, assign_wire_ids, build_checks, load_spec, select_work
+from loome import (
+    Component,
+    GroundSymbol,
+    Harness,
+    Pin,
+    Shield,
+    SpliceNode,
+    assign_wire_ids,
+    build_checks,
+    load_spec,
+    select_work,
+)
 from loome.labels import _batches, render_labels
 from loome.renderers.worksheet import render_worksheet
 
@@ -99,3 +110,35 @@ def test_axis_dual_feeds(repo_root):
         assert block in work.cuts[run]["to"]
         assert block in page
         assert any(block in c.start and c.end.endswith(f"cavity {cavity}") for c in checks if c.runs == (run,))
+
+
+def test_axis_elt_cable_and_test_lead(repo_root):
+    spec = repo_root / "examples/n14ev_axis/avionics_harness.py"
+    h = load_spec(spec)
+    assign_wire_ids(h, spec, persist=False, check=True)
+    work = select_work(h, runs=["EMR22SH07", "EMR24W08"])
+    assert work.cuts["EMR22SH07"]["conductors"] == 3
+    assert work.cuts["EMR22SH07"]["has_drain"]
+    assert work.cuts["EMR24W08"]["gauge"] == 24
+    assert render_labels(work).splitlines().count("EMR22SH07,2") == 1
+    checks = build_checks(work, isolation=False)
+    by_pin = {c.start: c.end for c in checks if c.start.startswith("ACK E-04 ELT.DIN · pin")}
+    for pin, target in enumerate(["SingleFeedBlock:elt", "test lead (4 in)", "GND", "J1012 · pin 30"], 1):
+        assert target in by_pin[f"ACK E-04 ELT.DIN · pin {pin}"]
+
+
+def test_single_cable_fanout_preserves_individual_terminations():
+    class Device(Component):
+        signal = Pin(1, "Signal")
+        ground = Pin(2, "Ground")
+
+    source, display = Device("Sensor"), Device("Panel")
+    with Shield(single_cable=True):
+        source.signal >> display.signal
+        source.ground >> GroundSymbol("Panel ground", label="Panel ground")
+    h = Harness("Fan-out")
+    h.autodetect(locals())
+    work = select_work(h)
+    (cut,) = work.cuts.values()
+    assert cut["conductors"] == 2 and cut["to"] == "Panel.Signal"
+    assert {c.end for c in build_checks(work, isolation=False)} == {"Panel · pin 1", "Panel ground"}
