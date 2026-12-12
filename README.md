@@ -217,6 +217,8 @@ faces. Existing connectors without geometry are skipped. Use a disconnect ID or
 
 Define positions looking into the **mating face with the key up**. Relative coordinates
 increase to the right and down. Fractional coordinates allow offset rows or circular patterns.
+Small connectors show both views side by side. Wide connectors stack the wire-entry
+view below the mating face so both fit without horizontal scrolling.
 The wire-entry drawing mirrors the horizontal coordinates while keeping the key at the top.
 The outline and key are schematic. Loome uses the geometry you supply and does not verify it
 against a manufacturer's drawing.

@@ -198,3 +198,25 @@ def test_axis_unit_views_and_unused_can_ports(repo_root):
     assert sheets["GEA24B - Engine Indication.J242"][1].x == 12
     din = sheets["ACK E-04 ELT.DIN"]
     assert [p.number for p in sorted(din.values(), key=lambda p: (p.y, p.x))] == ["4", "1", "3", "2"]
+
+
+def test_mixed_axis_sheet_width_and_mirrored_rows(repo_root):
+    h = load_spec(repo_root / "examples/n14ev_axis/avionics_harness.py")
+    sheets = build_faces(h)
+    svg = ET.fromstring(render_faces_svg(sheets))
+    width = float(svg.get("width"))
+    assert width <= 920
+    assert "max-width:100%" in svg.get("style")
+    circles = iter(svg.findall("{*}circle"))
+    for sheet in sheets:
+        views = [[next(circles) for _ in sheet.positions] for _ in range(2)]
+        for a, b in zip(*views, strict=True):
+            assert float(a.get("cx")) + float(b.get("cx")) == pytest.approx(width)
+            for point in (a, b):
+                assert float(point.get("r")) < float(point.get("cx")) < width - float(point.get("r"))
+        first, second = views
+        if len(first) <= 15:
+            assert first[0].get("cy") == second[0].get("cy")
+            assert max(float(p.get("cx")) for p in first) < min(float(p.get("cx")) for p in second)
+        else:
+            assert max(float(p.get("cy")) for p in first) < min(float(p.get("cy")) for p in second)
