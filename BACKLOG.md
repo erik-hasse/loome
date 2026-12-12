@@ -2,10 +2,11 @@
 
 ## Resume here
 
-The architecture and correctness review is complete. Pause here for feature evaluation.
-Check the working tree and recent commits before resuming. When a new priority is selected,
-record it here and update this list with completed work, remaining scope and regression tests.
-Keep installed N14EV constraints in [AGENTS.md](AGENTS.md) in force across every milestone.
+Phase 3 starts with incremental routing for the N14EV fuselage. See the
+[measurement guide and worksheets](docs/fuselage-routing.md). The next software change is a
+routing coverage report that works with partially measured bundles. Keep the installed
+N14EV constraints in [AGENTS.md](AGENTS.md) in force across every milestone.
+Update this list with completed work, remaining scope and regression tests.
 
 ## Phase status
 
@@ -17,8 +18,32 @@ were not recorded.
 2. **Architecture and correctness — completed.** See the review checks below and commits
    `b0f0ecb`, `7d591a6`, `305a735`, `ff7a49a` and `6931170`. Recheck with `uv run pytest`,
    `uv run pre-commit run -a` and `uv run loome validate <spec> --check-wire-ids` on each N14EV variant.
-3. **Additional features — paused for review.** Reports, builder progress, stable identities and
-   cut allowances have already landed. Defer new output formats, symbols, importers and UI work.
+3. **Physical design — active.** Routing and bundle planning, then connector faces, mating
+   halves, orientation and cavity diagrams.
+4. **Fabrication and verification.** Section worksheets, continuity and isolation test records,
+   then label printing. Support end copies, selective reprints and blank markings. Include
+   [Rhino 4200 serialization](https://download.dymo.com/UserManuals/Rhino/R4200_UG_en-US.pdf#page=13)
+   batches for compatible patterns and a machine-readable queue for computer-connected printers.
+5. **Design exploration and maintenance.** Interactive net tracing, reviewed builder progress
+   migration, build manifests and component pinout provenance.
+6. **Engineering analysis.** Electrical loads, inventory and an orderable parts BOM.
+7. **Documentation and polish.** Dedicated CAN diagrams, multi-page drawings and PDF,
+   explicit splice syntax, improved symbols and component importers.
+
+The phase sequence sets priorities. The effort groupings below are reference notes.
+
+## Phase 3 checklist
+
+- [x] Inventory the fuselage side of all five wing disconnects for both N14EV variants.
+- [ ] Report coverage by physical run and disconnect side. Identify missing endpoints,
+  unknown dimensions and disconnected paths. Preserve explicit zeros. Show both routed and cut lengths.
+- [ ] Support partially measured trunk sections and endpoint legs. Test a resolved fuselage
+  side with the wing side unknown, multi-conductor cables, CAN hops and shared branches.
+- [ ] Model measured fuselage paths incrementally, starting with one wing-root branch.
+  Keep dimensions in one place and recheck both registries and installed-wing fixtures.
+- [ ] Show trunk occupancy, bundle diameter estimates with explicit inputs, passthroughs
+  and dimensioned drawings. Count each cable once per traversed section.
+- [ ] Add mating halves and oriented connector-face views with unused cavities and contact data.
 
 ## Completed review work
 
