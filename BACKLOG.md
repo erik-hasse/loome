@@ -23,13 +23,13 @@ Keep installed N14EV constraints in [AGENTS.md](AGENTS.md) in force across every
 
 ## Immediate priorities
 
-- [ ] **Extend semantic validation** — add unsupported wire colors, protection boundaries, CAN termination
-  counts and source locations. Preserve structured diagnostic codes and add targeted acknowledgments with reasons.
-
-- [ ] **Clean complex-example validation** — make the `n14ev_axis` and `n14ev_g3x` examples pass
-  `loome validate`, or explicitly model/suppress intentionally incomplete topology. They currently
-  produce warnings for unattached CAN devices and CAN-capable connectors omitted from their
-  `CanBusLine`, which makes it harder to use them as authoritative end-to-end fixtures.
+- [ ] **Protection boundaries** — see Power distribution below. Define explicit supply-side connections
+  before adding multiple-feed diagnostics. Test shared supply buses and reversed connection order.
+- [ ] **Diagnostic locations** — capture spec source file and line number for connection errors.
+- [x] Validate unsupported wire colors, CAN membership, routes and termination placement.
+  See `test_semantic_validation.py`.
+- [x] Both N14EV variants validate with connector-specific acknowledgments. Routing is still incomplete.
+  Run `uv run loome validate <spec> --include-acknowledged` to list remaining gaps and reasons.
 
 ## Low effort
 
@@ -113,9 +113,7 @@ Keep installed N14EV constraints in [AGENTS.md](AGENTS.md) in force across every
 - [ ] **Extract CLI command bodies** — move `loome` command behavior into testable functions that return
   structured results/status instead of printing and exiting directly. Keep the argparse layer thin.
 
-- [ ] **Extract validation rules** — move semantic checks into composable validators with focused tests.
-  That keeps `Harness.validate()` small while making future checks such as duplicate IDs, orphan
-  terminals, and CAN termination rules easy to add.
+- [x] Separate validation rules and surface spec, wiring and identity failures in JSON diagnostics.
 
 - [ ] **Reduce renderer coupling** — endpoint/remote-end resolution and render-time row/shield indexes are
   now shared instead of built inline in `renderers/svg.py`. SVG geometry decisions, presentation

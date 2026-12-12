@@ -33,6 +33,7 @@ from .model import (
     Terminal,
     WireSegment,
 )
+from .validation import _can_coverage_diagnostics
 
 
 def _iter_class_pins(cls: type, base_cls: type) -> Generator[tuple[str, Pin], None, None]:
@@ -109,6 +110,9 @@ class Harness:
 
     length_policy: LengthPolicy = field(default_factory=LengthPolicy, kw_only=True)
 
+    _can_topology_acknowledgments: dict[tuple[int, int | None], str] = field(
+        default_factory=dict, init=False, repr=False, compare=False
+    )
     _wire_id_assignment: WireIdAssignment | None = field(default=None, init=False, repr=False, compare=False)
     _can_pair_ids: dict[tuple[int, int, int], str] = field(default_factory=dict, init=False, repr=False, compare=False)
     _preview_wire_ids: tuple[Path | None, dict[str, tuple[str, str]]] = field(
@@ -398,10 +402,19 @@ class Harness:
 
         return (_side(seg.end_a), _side(seg.end_b))
 
+    def acknowledge_can_topology(self, connector: Connector, *, reason: str, bus: CanBusLine | None = None) -> None:
+        """Acknowledge one omitted connector or one missing attachment on a specific CAN bus."""
+        if not reason.strip():
+            raise ValueError("CAN topology acknowledgment requires a reason")
+        self._can_topology_acknowledgments[(id(connector), id(bus) if bus is not None else None)] = reason
+
     def validate_bundles(self) -> list[str]:
-        """Return warnings about bundle coverage; empty list if everything resolves."""
+        """Return warnings about bundle routing and CAN coverage."""
+        return [*self._bundle_warnings(self.segments()), *(d.message for d in _can_coverage_diagnostics(self))]
+
+    def _bundle_warnings(self, segments: list[WireSegment] | tuple[WireSegment, ...]) -> list[str]:
         warnings: list[str] = []
-        for seg in self.segments():
+        for seg in segments:
             bundle_a, att_a = self._bundle_attachment_for(seg.end_a)
             bundle_b, att_b = self._bundle_attachment_for(seg.end_b)
             can_a = any(isinstance(seg.end_a, Pin) and bus.covers_pin(seg.end_a) for bus in self.can_buses)
@@ -434,18 +447,6 @@ class Harness:
                     f"endpoints on different bundles ({att_a.breakout.bundle.name!r} vs "
                     f"{att_b.breakout.bundle.name!r})"
                 )
-        for bus in self.can_buses:
-            for dev in bus.devices:
-                if self._attachment_for(dev) is None:
-                    warnings.append(f"CAN bus {bus.name!r}: device {type(dev).__name__} not attached to any bundle")
-
-        covered: set[int] = {id(dev) for bus in self.can_buses for dev in bus.devices}
-        for comp in self.components:
-            for conn_name, conn in comp._connectors.items():
-                if id(conn) in covered:
-                    continue
-                if _connector_has_can_pins(conn):
-                    warnings.append(f"CAN-capable connector {comp.label}.{conn_name} not listed in any CanBusLine")
         return warnings
 
     def _attachment_for(self, endpoint):
@@ -572,21 +573,6 @@ class Harness:
                         result.append(seg)
 
         return result
-
-
-def _connector_has_can_pins(conn: Connector) -> bool:
-    """True when any pin on *conn* (including inherited) is a CAN Bus pin."""
-    seen: set[str] = set()
-    for c in type(conn).__mro__:
-        if not (isinstance(c, type) and issubclass(c, Connector)):
-            continue
-        for name, val in vars(c).items():
-            if name in seen:
-                continue
-            seen.add(name)
-            if isinstance(val, Pin) and val.shield_group is not None and val.shield_group.single_oval:
-                return True
-    return False
 
 
 def _connector_short_label(conn: Connector) -> str:

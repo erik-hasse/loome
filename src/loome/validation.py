@@ -4,13 +4,15 @@ from __future__ import annotations
 
 from collections import defaultdict
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Literal, get_args
 
-from .model import GroundSymbol, Pin, ShieldDrainTerminal
+from ._internal.endpoints import endpoint_description
+from .buses import _can_pin_pairs, routed_length
+from .model import Connector, GroundSymbol, Pin, ShieldDrainTerminal, WireColor
 from .ports import RS232, Thermocouple
 
 if TYPE_CHECKING:
-    from .harness import Harness
+    from .harness import Harness, ResolvedGraph
 
 
 @dataclass(frozen=True)
@@ -20,10 +22,21 @@ class Diagnostic:
     severity: Literal["error", "warning"] = "warning"
 
 
-def validate(harness: Harness) -> list[Diagnostic]:
-    """Validate bundle coverage and physical endpoint identities."""
-    diagnostics = [Diagnostic("bundle-topology", message) for message in harness.validate_bundles()]
-    active_endpoints = {id(end) for seg in harness.segments() for end in (seg.end_a, seg.end_b)}
+def validate(harness: Harness, *, include_acknowledged: bool = False) -> list[Diagnostic]:
+    """Run semantic checks on the resolved harness."""
+    graph = harness.resolve()
+    return [
+        *(Diagnostic("bundle-topology", message) for message in harness._bundle_warnings(graph.segments)),
+        *_identity_diagnostics(harness, graph),
+        *_color_diagnostics(graph),
+        *_can_coverage_diagnostics(harness, include_acknowledged=include_acknowledged),
+        *_can_integrity_diagnostics(harness, graph),
+    ]
+
+
+def _identity_diagnostics(harness: Harness, graph: ResolvedGraph) -> list[Diagnostic]:
+    diagnostics: list[Diagnostic] = []
+    active_endpoints = {id(end) for seg in graph.segments for end in (seg.end_a, seg.end_b)}
     active_endpoints.update(
         id(drain) for group in harness.shield_groups for drain in (group.drain, group.drain_remote) if drain is not None
     )
@@ -105,4 +118,140 @@ def _pin_diagnostics(owner: object, label: str, active_endpoints: set[int]) -> l
                 "duplicate-pin-number", f"{label} pin {number} is assigned to multiple signals ({signals})", "error"
             )
         )
+    return diagnostics
+
+
+def _color_diagnostics(graph: ResolvedGraph) -> list[Diagnostic]:
+    supported = get_args(WireColor)
+    return [
+        Diagnostic(
+            "unsupported-wire-color",
+            f"wire {endpoint_description(seg.end_a)} ↔ {endpoint_description(seg.end_b)}: "
+            f"unsupported color {seg.color!r}",
+            "error",
+        )
+        for seg in graph.segments
+        if seg.color not in supported
+    ]
+
+
+def _connector_label(connector: Connector) -> str:
+    component = getattr(connector, "_component", None)
+    if component is None:
+        return type(connector).__name__
+    return f"{component.label}.{connector._connector_name}"
+
+
+def _can_coverage_diagnostics(harness: Harness, *, include_acknowledged: bool = False) -> list[Diagnostic]:
+    diagnostics = []
+    covered = set()
+    acknowledged = harness._can_topology_acknowledgments
+    for bus in harness.can_buses:
+        split_hops = {
+            pin._can_pair: disconnect
+            for disconnect in harness.disconnects
+            for pin in disconnect._pins.values()
+            if pin._can_bus is bus
+        }
+        attached = {}
+        for device in bus.devices:
+            covered.add(id(device))
+            attached[id(device)] = harness._attachment_for(device)
+            reason = acknowledged.get((id(device), id(bus)))
+            if attached[id(device)] is None and (not reason or include_acknowledged):
+                diagnostics.append(
+                    Diagnostic(
+                        "can-unattached-device",
+                        f"CAN bus {bus.name!r}: device {_connector_label(device)} not attached to any bundle"
+                        + (f" (acknowledged: {reason})" if reason else ""),
+                    )
+                )
+
+        for start, end in zip(bus.devices, bus.devices[1:]):
+            if attached[id(start)] is None or attached[id(end)] is None:
+                continue
+            disconnect = split_hops.get((id(start), id(end)))
+            if disconnect is None:
+                resolved = routed_length(harness, start, end) is not None
+            else:
+                resolved = all(routed_length(harness, device, disconnect) is not None for device in (start, end))
+            if not resolved:
+                diagnostics.append(
+                    Diagnostic(
+                        "can-route-disconnected",
+                        f"CAN bus {bus.name!r}: no bundle route between "
+                        f"{_connector_label(start)} and {_connector_label(end)}",
+                    )
+                )
+
+    for component in harness.components:
+        for connector in component._connectors.values():
+            reason = acknowledged.get((id(connector), None))
+            if id(connector) in covered or (reason and not include_acknowledged):
+                continue
+            if _can_pin_pairs(connector):
+                diagnostics.append(
+                    Diagnostic(
+                        "can-unlisted-connector",
+                        f"CAN-capable connector {_connector_label(connector)} not listed in any CanBusLine"
+                        + (f" (acknowledged: {reason})" if reason else ""),
+                    )
+                )
+    return diagnostics
+
+
+def _can_integrity_diagnostics(harness: Harness, graph: ResolvedGraph) -> list[Diagnostic]:
+    diagnostics = []
+    active_segments = {id(segment) for segment in graph.segments}
+    connectors = {id(connector) for component in harness.components for connector in component._connectors.values()}
+    memberships: dict[int, str] = {}
+    for bus in harness.can_buses:
+        devices = {id(device): device for device in bus.devices}
+        if len(devices) < 2:
+            diagnostics.append(
+                Diagnostic("can-bus-size", f"CAN bus {bus.name!r} needs at least two distinct devices", "error")
+            )
+
+        if len(devices) < len(bus.devices):
+            diagnostics.append(Diagnostic("can-duplicate-device", f"CAN bus {bus.name!r} repeats a device", "error"))
+
+        terminations = 0
+        for device_id, device in devices.items():
+            label = _connector_label(device)
+            if device_id in memberships:
+                diagnostics.append(
+                    Diagnostic(
+                        "can-duplicate-device",
+                        f"{label} belongs to CAN buses {memberships[device_id]!r} and {bus.name!r}",
+                        "error",
+                    )
+                )
+            memberships[device_id] = bus.name
+            if device_id not in connectors or not _can_pin_pairs(device):
+                diagnostics.append(
+                    Diagnostic("can-invalid-device", f"CAN bus {bus.name!r}: invalid CAN connector {label}", "error")
+                )
+                continue
+
+            count = bus.termination_count(device, active_segments)
+            terminations += count
+            at_end = device is bus.devices[0] or device is bus.devices[-1]
+            if count != int(at_end):
+                expected = "one termination" if at_end else "no termination"
+                diagnostics.append(
+                    Diagnostic(
+                        "can-termination-position",
+                        f"CAN bus {bus.name!r}: {label} has {count} terminations and needs {expected}",
+                        "error",
+                    )
+                )
+
+        if terminations != 2:
+            diagnostics.append(
+                Diagnostic(
+                    "can-termination-count",
+                    f"CAN bus {bus.name!r} has {terminations} terminations and needs two",
+                    "error",
+                )
+            )
     return diagnostics

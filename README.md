@@ -175,10 +175,20 @@ Emits a fuse/circuit-breaker schedule listing what each protective device feeds.
 
 ### `loome validate <spec>`
 
-Checks bundle topology, duplicate component labels, active pin numbers, scoped terminal IDs and disconnected
-standalone terminals. Use `--format json` for diagnostic codes, severity and messages. Any diagnostic gives a
-nonzero exit status. The N14EV examples intentionally leave bundle routing incomplete, so their CAN coverage
-warnings remain visible. A successful check does not establish electrical suitability.
+Checks bundle topology, duplicate component labels, active pin numbers, scoped terminal IDs,
+disconnected terminals, wire colors, CAN device membership, routes and termination placement.
+Missing termination hooks now produce validation diagnostics. Loome recognizes marked CAN adapters
+and active straps created by `can_terminate()`. It cannot infer termination from arbitrary manually
+wired pins. Successful validation does not establish electrical suitability.
+
+Use `--format json` for diagnostic codes, severity and messages. Any diagnostic gives a nonzero exit
+status and prevents `validate --write-wire-ids` from updating the registry.
+
+Both N14EV examples document incomplete routes explicitly. To acknowledge a missing attachment,
+call `harness.acknowledge_can_topology(connector, bus=bus, reason="Routing pending")`. Omit `bus`
+only for a connector intentionally excluded from all CAN lines. Acknowledgments apply to the specified
+gap and leave termination and route errors visible. Run `validate --include-acknowledged` to audit
+all current gaps and their reasons. The library equivalent is `validate(harness, include_acknowledged=True)`.
 
 Supports `--write-wire-ids` and `--check-wire-ids`.
 

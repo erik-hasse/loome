@@ -27,7 +27,7 @@ from loome.renderers.wires import _pin_row_id
 from loome.revisions import render_diff
 from loome.spec import load_spec
 from loome.terminations import render_terminations
-from loome.validation import validate
+from loome.validation import Diagnostic, validate
 from loome.wire_ids import (
     WireIdCheckError,
     assign_wire_ids,
@@ -91,6 +91,9 @@ def main() -> None:
 
     validate_cmd = sub.add_parser("validate", help="Check wiring and bundle topology")
     validate_cmd.add_argument("--format", choices=("text", "json"), default="text")
+    validate_cmd.add_argument(
+        "--include-acknowledged", action="store_true", help="Report acknowledged CAN gaps with reasons"
+    )
     validate_cmd.add_argument("spec", help="Python harness spec file")
     _add_wire_id_args(validate_cmd)
 
@@ -301,12 +304,17 @@ def _cmd_fuses(args) -> None:
 
 
 def _cmd_validate(args) -> None:
-    harness = _load_spec_or_exit(
-        args.spec,
-        persist_wire_ids=args.write_wire_ids,
-        check_wire_ids=args.check_wire_ids,
-    )
-    issues = validate(harness)
+    path = Path(args.spec).resolve()
+    issues = []
+    stage = "spec-load"
+    try:
+        harness = load_spec(path)
+        stage = "wiring-resolution"
+        issues = validate(harness, include_acknowledged=args.include_acknowledged)
+        stage = "wire-identity"
+        assign_wire_ids(harness, path, check=args.check_wire_ids, persist=args.write_wire_ids and not issues)
+    except (ValueError, WireIdCheckError, OSError) as exc:
+        issues.append(Diagnostic(stage, str(exc), "error"))
     if args.format == "json":
         print(json.dumps([asdict(issue) for issue in issues], indent=2))
     else:

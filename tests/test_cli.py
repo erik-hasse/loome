@@ -435,3 +435,31 @@ def test_directory_collision_preflight(tmp_path):
     result = _run_cli("render", str(spec), "-o", str(output))
     assert "filename collision" in result.stderr
     assert not list(output.glob("*.svg"))
+
+
+@pytest.mark.parametrize(("variant", "count"), [("axis", 14), ("g3x", 17)])
+def test_aircraft_validates_and_acknowledgments_are_auditable(repo_root, variant, count):
+    spec = str(repo_root / "examples" / f"n14ev_{variant}" / "avionics_harness.py")
+    result = _run_cli("validate", spec, "--check-wire-ids")
+    assert result.returncode == 0, result.stderr
+    audit = _run_cli("validate", spec, "--include-acknowledged", "--format", "json")
+    assert audit.returncode == 1
+    issues = json.loads(audit.stdout)
+    assert len(issues) == count
+    assert all("acknowledged:" in d["message"] for d in issues)
+
+
+def test_invalid_spec_cannot_update_registry(tmp_path):
+    spec = tmp_path / "test.py"
+    spec.write_text(
+        'from loome import BusBar, Harness\na,b=BusBar("A"),BusBar("B")\n'
+        'a.connect(b,color="invalid")\nharness=Harness("h")'
+    )
+    result = _run_cli("validate", str(spec), "--write-wire-ids", "--format", "json")
+    assert result.returncode == 1
+    assert json.loads(result.stdout)[0]["code"] == "unsupported-wire-color"
+    assert not spec.with_suffix(".wires.yaml").exists()
+    spec.write_text("harness = None")
+    result = _run_cli("validate", str(spec), "--format", "json")
+    assert result.returncode == 1
+    assert json.loads(result.stdout)[0]["code"] == "spec-load"

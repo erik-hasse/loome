@@ -565,3 +565,27 @@ harness = Harness(
     ],
     can_buses=[can_bus],
 )
+
+# The main CAN device order is captured above. Bundle attachments are pending.
+for connector in (
+    gmu11.J111,
+    gsa28_roll.J281,
+    mfd.P4602,
+    gad29.J291,
+    gtr20.J2001,
+    g5.J51,
+    gmc507.J7001,
+    gma245.P2401,
+    pfd.P4602,
+    gea24.J241,
+    gad27.J271,
+    gsu25.J251,
+    gsa28_pitch.J281,
+    gsa28_yaw.J281,
+):
+    harness.acknowledge_can_topology(connector, bus=can_bus, reason="Main CAN bundle routing is pending.")
+
+for connector in (pfd.P4601, mfd.P4601):
+    harness.acknowledge_can_topology(connector, reason="The display's main CAN connection is on P4602.")
+
+harness.acknowledge_can_topology(gea24.J244, reason="The engine monitor's main CAN connection is on J241.")

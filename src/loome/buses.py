@@ -12,7 +12,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from .model import Connector, Pin
+from .model import Component, Connector, Pin, WireSegment
+from .ports import CanBus
 
 if TYPE_CHECKING:
     from .bundles import Attachment
@@ -22,10 +23,12 @@ if TYPE_CHECKING:
 @dataclass
 class CanBusLine:
     name: str
-    devices: list[type[Connector]]
-    terminations: tuple[Connector, Connector] = field(init=False)
+    devices: list[Connector]
+    terminations: tuple[Connector, ...] = field(init=False)
     _pin_ids: set[int] = field(default_factory=set, init=False, repr=False)
     _connector_of_pin: dict[int, Connector] = field(default_factory=dict, init=False, repr=False)
+
+    _termination_straps: dict[int, tuple[WireSegment, ...]] = field(default_factory=dict, init=False, repr=False)
 
     def __post_init__(self) -> None:
         for dev in self.devices:
@@ -50,15 +53,26 @@ class CanBusLine:
                         self._pin_ids.add(id(pv))
                         self._connector_of_pin.setdefault(id(pv), dev)
 
-        self.terminations = (self.devices[0], self.devices[-1])
-
+        ends = self.devices[:1] + self.devices[-1:]
+        self.terminations = tuple({id(connector): connector for connector in ends}.values())
         for conn in self.terminations:
             comp = getattr(conn, "_component", None)
-            if comp is not None:
-                if hasattr(comp, "can_terminate"):
-                    comp.can_terminate()
-                else:
-                    raise ValueError(f"Can't terminate {comp}, it must have a can_terminate method")
+            terminate = getattr(comp, "can_terminate", None)
+            if callable(terminate):
+                before = _component_connections(comp)
+                terminate()
+                self._termination_straps[id(conn)] = tuple(
+                    segment
+                    for key, segment in _component_connections(comp).items()
+                    if key not in before
+                    and all(isinstance(pin, Pin) and pin._component is comp for pin in (segment.end_a, segment.end_b))
+                )
+
+    def termination_count(self, connector: Connector, active_segments: set[int]) -> int:
+        """Count active termination straps and external adapters for a device."""
+        adapters = sum(high._can_terminated and low._can_terminated for high, low in _can_pin_pairs(connector))
+        straps = self._termination_straps.get(id(connector), ())
+        return adapters + int(any(id(segment) in active_segments for segment in straps))
 
     def covers_pin(self, pin: Pin) -> bool:
         return id(pin) in self._pin_ids
@@ -120,6 +134,26 @@ class CanBusLine:
             if distance is not None:
                 results.append((distance, neighbor))
         return results
+
+
+def _can_pin_pairs(connector: Connector) -> tuple[tuple[Pin, Pin], ...]:
+    """Find instance pins without rebinding CAN descriptors."""
+    names = dict.fromkeys(name for cls in type(connector).__mro__ for name in vars(cls))
+    return tuple(
+        (getattr(connector, f"{name}_high"), getattr(connector, f"{name}_low"))
+        for name in names
+        if isinstance(getattr(type(connector), name), CanBus)
+    )
+
+
+def _component_connections(component: Component) -> dict[int, WireSegment]:
+    return {
+        id(segment): segment
+        for owner in (component, *component._connectors.values())
+        for pin in vars(owner).values()
+        if isinstance(pin, Pin)
+        for segment in pin._connections
+    }
 
 
 def routed_length(harness: "Harness", start: object, end: object) -> float | None:
