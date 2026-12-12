@@ -14,7 +14,7 @@ from ._internal.endpoints import endpoint_label, endpoint_path, is_local_segment
 from ._internal.shields import segment_touches_single_oval_shield
 from ._internal.systems import resolve_system
 from .fabrication import CableRun, FabricationPlan, plan_fabrication
-from .model import CircuitBreaker, Fuse, Pin, SpliceNode, Terminal
+from .model import CircuitBreaker, Fuse, Pin, SpliceNode, SupplyTerminal, Terminal
 
 if TYPE_CHECKING:
     from .bom import Bom, FuseScheduleEntry
@@ -44,6 +44,8 @@ def render_fuses_json(schedule: list[FuseScheduleEntry], harness: Harness) -> st
             "location": entry.location,
             "wire_id": (entry.wire.wire_id or None) if entry.wire is not None else None,
             "wire_length": entry.wire_length,
+            "output_wire_ids": sorted(w.wire_id for w in entry.output_wires),
+            "supply_wire_ids": sorted(w.wire_id for w in entry.supply_wires),
             "loads": [asdict(load) for load in entry.loads],
         }
         for entry in schedule
@@ -144,6 +146,8 @@ def render_netlist(harness: Harness) -> str:
         fields = {"id": endpoint.id, "label": endpoint_label(endpoint), "kind": type(endpoint).__name__}
         if isinstance(endpoint, (Fuse, CircuitBreaker)):
             fields.update(name=endpoint.name, amps=endpoint.amps)
+        elif isinstance(endpoint, SupplyTerminal):
+            fields.update(device=endpoint_key(endpoint.device), side="supply")
         return add("splices" if isinstance(endpoint, SpliceNode) else "terminals", endpoint, **fields)
 
     for component in harness.components:
@@ -181,7 +185,7 @@ def render_netlist(harness: Harness) -> str:
                 "from": endpoint_key(segment.end_a),
                 "to": endpoint_key(segment.end_b),
                 "gauge": segment.gauge,
-                "color": segment.effective_color,
+                "color": plan.graph.color_for(segment),
                 "system": resolve_system(segment, harness.default_system),
                 "notes": segment.notes,
                 "length": harness.resolved_length(segment),

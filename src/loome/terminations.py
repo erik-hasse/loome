@@ -69,7 +69,7 @@ def _termination_rows(harness: Harness):
             data = dict(
                 destination=destination_label(remote),
                 gauge=segment.gauge,
-                color=segment.effective_color,
+                color=plan.graph.color_for(segment),
                 notes=segment.notes,
             )
             if is_single_oval_pin(pin):
@@ -129,7 +129,7 @@ def _run_fields(identity: RunIdentity, label: str, run) -> dict:
 
 def _can_pairs(harness: Harness, runs: dict):
     by_connector = defaultdict(list)
-    pair_ids = getattr(harness, "_can_pair_ids", {})
+    pair_ids = harness._can_pair_ids
     for bus in harness.can_buses:
         for index, (first, second) in enumerate(zip(bus.devices, bus.devices[1:]), 1):
             base_id = pair_ids.get((id(bus), id(first), id(second))) or f"{bus.name}-{index}"

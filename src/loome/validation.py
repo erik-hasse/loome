@@ -6,10 +6,12 @@ from collections import defaultdict
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal, get_args
 
-from ._internal.endpoints import endpoint_description
+from ._internal.endpoints import endpoint_description, segment_fingerprint
+from ._internal.source import SourceLocation
 from .buses import _can_pin_pairs, routed_length
-from .model import Connector, GroundSymbol, Pin, ShieldDrainTerminal, WireColor
+from .model import CircuitBreaker, Connector, Fuse, GroundSymbol, Pin, ShieldDrainTerminal, SupplyTerminal, WireColor
 from .ports import RS232, Thermocouple
+from .protection import protected_net
 
 if TYPE_CHECKING:
     from .harness import Harness, ResolvedGraph
@@ -20,6 +22,7 @@ class Diagnostic:
     code: str
     message: str
     severity: Literal["error", "warning"] = "warning"
+    source: SourceLocation | None = None
 
 
 def validate(harness: Harness, *, include_acknowledged: bool = False) -> list[Diagnostic]:
@@ -27,8 +30,18 @@ def validate(harness: Harness, *, include_acknowledged: bool = False) -> list[Di
     graph = harness.resolve()
     return [
         *(Diagnostic("bundle-topology", message) for message in harness._bundle_warnings(graph.segments)),
+        *(
+            Diagnostic(
+                "ambiguous-class-wiring",
+                f"Ambiguous shared class wiring for {segment_fingerprint(segment)}. Define per-instance wiring.",
+                "error",
+                segment._source,
+            )
+            for segment in graph.ambiguous_segments
+        ),
         *_identity_diagnostics(harness, graph),
         *_color_diagnostics(graph),
+        *_protection_diagnostics(harness, graph),
         *_can_coverage_diagnostics(harness, include_acknowledged=include_acknowledged),
         *_can_integrity_diagnostics(harness, graph),
     ]
@@ -65,7 +78,9 @@ def _identity_diagnostics(harness: Harness, graph: ResolvedGraph) -> list[Diagno
 
     seen_terminals: set[tuple[type, int, str]] = set()
     for terminal in terminals.values():
-        if isinstance(terminal, ShieldDrainTerminal) or (isinstance(terminal, GroundSymbol) and terminal.local):
+        if isinstance(terminal, (ShieldDrainTerminal, SupplyTerminal)) or (
+            isinstance(terminal, GroundSymbol) and terminal.local
+        ):
             continue
         scope = scope_by_terminal.get(id(terminal))
         key = (type(terminal), id(scope), terminal.id)
@@ -92,7 +107,7 @@ def _pin_diagnostics(owner: object, label: str, active_endpoints: set[int]) -> l
         if not isinstance(pin, Pin):
             continue
         effective_pin = pin if pin._connections else getattr(type(owner), name, pin)
-        if id(effective_pin) in active_endpoints:
+        if id(pin) in active_endpoints or id(effective_pin) in active_endpoints:
             by_number[str(pin.number)][id(pin)] = pin
 
     # Thermocouple leads use conductor colors as their pin labels. Multiple
@@ -129,6 +144,7 @@ def _color_diagnostics(graph: ResolvedGraph) -> list[Diagnostic]:
             f"wire {endpoint_description(seg.end_a)} ↔ {endpoint_description(seg.end_b)}: "
             f"unsupported color {seg.color!r}",
             "error",
+            seg._source,
         )
         for seg in graph.segments
         if seg.color not in supported
@@ -227,6 +243,13 @@ def _can_integrity_diagnostics(harness: Harness, graph: ResolvedGraph) -> list[D
                     )
                 )
             memberships[device_id] = bus.name
+            if len(_can_pin_pairs(device)) > 1:
+                diagnostics.append(
+                    Diagnostic(
+                        "can-ambiguous-port", f"CAN bus {bus.name!r}: {label} has more than one CAN port", "error"
+                    )
+                )
+                continue
             if device_id not in connectors or not _can_pin_pairs(device):
                 diagnostics.append(
                     Diagnostic("can-invalid-device", f"CAN bus {bus.name!r}: invalid CAN connector {label}", "error")
@@ -255,3 +278,38 @@ def _can_integrity_diagnostics(harness: Harness, graph: ResolvedGraph) -> list[D
                 )
             )
     return diagnostics
+
+
+def _protection_diagnostics(harness: Harness, graph: ResolvedGraph) -> list[Diagnostic]:
+    issues = []
+    seen_pairs: set[frozenset[int]] = set()
+    for device in (*harness.fuses, *harness.circuit_breakers):
+        if device._supply is not None:
+            inputs = graph.connections_for(device.supply)
+            if len(inputs) > 1:
+                issues.append(
+                    Diagnostic(
+                        "multiple-supply-wires",
+                        f"{device.id} has {len(inputs)} supply wires",
+                        "error",
+                        inputs[1]._source,
+                    )
+                )
+        for other in protected_net(device, graph):
+            if isinstance(other, SupplyTerminal) and other.device is device:
+                issues.append(
+                    Diagnostic("protection-bypass", f"{device.id} output is connected to its supply", "error")
+                )
+            if not isinstance(other, (Fuse, CircuitBreaker)) or other is device:
+                continue
+            pair = frozenset((id(device), id(other)))
+            if pair in seen_pairs:
+                continue
+            seen_pairs.add(pair)
+            names = sorted((device.id, other.id))
+            issues.append(
+                Diagnostic(
+                    "multiple-protected-feeds", f"{names[0]} and {names[1]} feed the same protected net", "error"
+                )
+            )
+    return issues

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Mapping
-from typing import Protocol, runtime_checkable
+from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 from ..model import (
     BusBar,
@@ -17,6 +17,30 @@ from ..model import (
     WireEndpoint,
     WireSegment,
 )
+
+if TYPE_CHECKING:
+    from ..harness import ResolvedGraph
+
+
+class ActiveWiring:
+    """An indexed view of the exact segments and pin bindings selected for a drawing."""
+
+    def __init__(self, graph: ResolvedGraph):
+        self.graph = graph
+        self._ids = frozenset(map(id, graph.segments))
+        self.effective = {id(binding.pin): binding.effective for binding in graph.pins}
+
+    def __contains__(self, key: int) -> bool:
+        return key in self._ids
+
+
+ActiveIds = ActiveWiring | set[int]
+
+
+def effective_pin(class_pin: Pin, inst_pin: Pin | None, active_ids: ActiveIds | None) -> Pin:
+    if inst_pin is not None and isinstance(active_ids, ActiveWiring):
+        return active_ids.effective.get(id(inst_pin), class_pin)
+    return inst_pin if inst_pin is not None and inst_pin._connections else class_pin
 
 
 @runtime_checkable
@@ -36,9 +60,8 @@ def pin_owner_label(pin: Pin) -> str:
 
 
 def pin_connector_name(pin: Pin) -> str:
-    if pin._connector_class is None:
-        return ""
-    return pin._connector_class._connector_name
+    owner = pin._connector or pin._connector_class
+    return owner._connector_name if owner is not None else ""
 
 
 def pin_label(pin: Pin) -> str:
@@ -97,8 +120,10 @@ def segment_fingerprint(seg: WireSegment, instance_pins: Mapping[int, Pin] | Non
     return " <-> ".join(ends)
 
 
-def active_connections(endpoint: HasConnections, active_ids: set[int] | None = None) -> list[WireSegment]:
+def active_connections(endpoint: HasConnections, active_ids: ActiveIds | None = None) -> list[WireSegment]:
     """Return the endpoint's connections visible in the current harness."""
+    if isinstance(active_ids, ActiveWiring):
+        return [s for s in active_ids.graph.connections_for(endpoint) if s.end_a is endpoint or s.end_b is endpoint]
     if active_ids is None:
         return endpoint._connections
     return [seg for seg in endpoint._connections if id(seg) in active_ids]
@@ -141,6 +166,9 @@ def is_local_segment(seg: WireSegment) -> bool:
     if isinstance(b, GroundSymbol) and b.local:
         return True
     if isinstance(a, Pin) and isinstance(b, Pin):
+        if a._component is None and b._component is None:
+            if a._component_class is not None and a._component_class is b._component_class:
+                return a._connector_class is b._connector_class
         ca, cb = a._connector, b._connector
         if ca is not None and ca is cb:
             return True

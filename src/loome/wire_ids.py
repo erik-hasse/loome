@@ -39,6 +39,7 @@ from ._internal.shields import (
     segment_touches_single_oval_shield,
     segments_for_shield,
 )
+from ._internal.source import LocatedError, SourceLocation
 from ._internal.systems import DEFAULT_SYSTEM
 from ._internal.systems import require_system as _require_system
 from ._internal.systems import resolve_system as _resolve_system
@@ -59,6 +60,7 @@ class _Entry:
     fingerprint: str
     system: str
     kind: str  # "segment" or "shield"
+    source: SourceLocation | None = None
 
 
 @dataclass(frozen=True)
@@ -94,12 +96,14 @@ def fingerprint_shield(
     sg: ShieldGroup, members: list[WireSegment], instance_pins: Mapping[int, Pin] | None = None
 ) -> str:
     label = sg.label.strip() if sg.label else ""
-    fingerprints = [segment_fingerprint(s, instance_pins) for s in members]
-    member_fps = sorted(set(fingerprints))
+    fingerprints: set[str] = set()
+    for member in members:
+        fingerprint = segment_fingerprint(member, instance_pins)
+        if fingerprint in fingerprints:
+            raise LocatedError(f"Duplicate wire fingerprint {fingerprint!r} in shielded cable", source=member._source)
+        fingerprints.add(fingerprint)
+    member_fps = sorted(fingerprints)
     if any(member.conductor_id is not None for member in members):
-        if len(member_fps) != len(fingerprints):
-            duplicate = next(fp for fp in member_fps if fingerprints.count(fp) > 1)
-            raise ValueError(f"Duplicate wire fingerprint {duplicate!r} in shielded cable")
         return "shield-conductors:" + json.dumps([label, member_fps], ensure_ascii=False)
     body = "|".join(member_fps)
     if label:
@@ -172,10 +176,6 @@ def _format_gauge(gauge) -> str:
         return str(gauge) if gauge else "00"
 
 
-def _format_color(seg: WireSegment) -> str:
-    return (seg.effective_color or "W")[:2]
-
-
 # ── sidecar I/O ────────────────────────────────────────────────────────────
 
 
@@ -184,16 +184,20 @@ def _sidecar_path(spec_path: Path) -> Path:
 
 
 def _validate_entries(entries: list[_Entry], source: str) -> None:
-    fingerprints: set[str] = set()
+    fingerprints: dict[str, _Entry] = {}
     owner_by_id: dict[str, str] = {}
     for entry in entries:
         if entry.fingerprint in fingerprints:
-            raise ValueError(f"Duplicate wire fingerprint {entry.fingerprint!r} in {source}")
-        if entry.id and entry.id in owner_by_id:
-            raise ValueError(
-                f"Duplicate wire ID {entry.id!r} in {source}: {owner_by_id[entry.id]!r} and {entry.fingerprint!r}"
+            raise LocatedError(
+                f"Duplicate wire fingerprint {entry.fingerprint!r} in {source}",
+                source=entry.source or fingerprints[entry.fingerprint].source,
             )
-        fingerprints.add(entry.fingerprint)
+        if entry.id and entry.id in owner_by_id:
+            raise LocatedError(
+                f"Duplicate wire ID {entry.id!r} in {source}: {owner_by_id[entry.id]!r} and {entry.fingerprint!r}",
+                source=entry.source or fingerprints[owner_by_id[entry.id]].source,
+            )
+        fingerprints[entry.fingerprint] = entry
         if entry.id:
             owner_by_id[entry.id] = entry.fingerprint
 
@@ -333,6 +337,7 @@ def assign_wire_ids(
     runs: list[_Run] = []
     graph = harness.resolve()
     all_segments = list(graph.segments)
+    graph.require_unambiguous()
     instance_pins = _stable_instance_pins(harness, graph)
 
     shielded_seg_ids: set[int] = set()
@@ -348,7 +353,8 @@ def assign_wire_ids(
         fp = fingerprint_shield(sg, members, instance_pins)
         system = _resolve_shield_system(sg, members, default_system)
         gauge_str = _format_gauge(_dominant_gauge(members))
-        entry = _Entry(sg.label.strip() if sg.label else "", fp, system, "shield")
+        source = next((member._source for member in members if member._source is not None), None)
+        entry = _Entry(sg.label.strip() if sg.label else "", fp, system, "shield", source)
         runs.append(_Run(entry, f"{system}{gauge_str}SH", tuple(members), shield=sg))
 
     # ── 1b) CAN bus cables: one ID per adjacent device pair ─────────────
@@ -400,8 +406,8 @@ def assign_wire_ids(
             continue
         fp = segment_fingerprint(seg, instance_pins)
         system = _require_system(seg, default_system)
-        entry = _Entry(_segment_override(seg), fp, system, "segment")
-        runs.append(_Run(entry, f"{system}{_format_gauge(seg.gauge)}{_format_color(seg)}", (seg,)))
+        entry = _Entry(_segment_override(seg), fp, system, "segment", seg._source)
+        runs.append(_Run(entry, f"{system}{_format_gauge(seg.gauge)}{graph.color_for(seg)[:2]}", (seg,)))
 
     new_wires = [run.entry for run in runs]
     _validate_entries(new_wires, "harness")

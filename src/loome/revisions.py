@@ -15,7 +15,7 @@ if TYPE_CHECKING:
 
 
 def _snapshot(harness: Harness) -> dict[str, dict]:
-    assignment = getattr(harness, "_wire_id_assignment", None)
+    assignment = harness._wire_id_assignment
     if assignment is None:
         assignment = assign_wire_ids(harness, None)
     fingerprints = {entry.id: entry.fingerprint for entry in assignment.entries}

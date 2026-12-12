@@ -7,17 +7,19 @@ and ``ports`` (Port subclasses) without creating a circular import.
 from __future__ import annotations
 
 import copy
-from collections import deque
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, NoReturn
 
+from ._internal.can_disconnects import _CanBinding, _plan_can_binding
 from ._internal.endpoints import endpoint_description
 from ._internal.names import default_signal_name
+from ._internal.source import LocatedError, SourceLocation, connection_source
 from .model import Pin, ShieldGroup, SpliceNode, Terminal, WireSegment, _validate_identity
 from .ports import HSDB, RS232, CanBus, Port
 
 if TYPE_CHECKING:
+    from .buses import CanBusLine
     from .harness import Harness
 
 # ── disconnect pins ────────────────────────────────────────────────────────
@@ -28,17 +30,18 @@ class DisconnectPin:
     """One pin slot on a `Disconnect`. Carries one or more WireSegments.
 
     For point-to-point disconnects (Pin↔Pin, Port↔Port) the pin covers exactly
-    one segment. For a CAN-bus disconnect the pin (H or L) covers every
-    device's H/L stub on that bus — the disconnect crimp ties them together.
+    one segment. For a CAN-bus disconnect the H, L and shield pins identify
+    one adjacent hop on the bus.
     """
 
     number: int | str
     signal_name: str = ""
     _attr_name: str = field(default="", repr=False)
+    _source: SourceLocation | None = field(default=None, init=False, repr=False, compare=False)
     _disconnect: "Disconnect | None" = field(default=None, repr=False)
     _segments: list[WireSegment] = field(default_factory=list, repr=False)
     _can_pair: tuple[int, int] | None = field(default=None, repr=False)
-    _can_bus: object | None = field(default=None, repr=False)
+    _can_bus: CanBusLine | None = field(default=None, repr=False)
     _can_rail: str = field(default="", repr=False)  # "high" or "low" when set
     _shield_group: ShieldGroup | None = field(default=None, repr=False)
 
@@ -56,6 +59,7 @@ class DisconnectPin:
         the wires it sits on. Returns ``self`` for fluency.
         """
         _validate_identity(conductor_id, "conductor_id")
+        self._source = connection_source()
         if self._disconnect is None:
             _bind_disconnect_pin(self, a, b, conductor_id)
             return self
@@ -106,7 +110,7 @@ class Disconnect:
         self.part_number = part_number
         self._pins: dict[int | str, DisconnectPin] = {}
         self._pending: list[tuple[DisconnectPin, object, object, str | None]] = []
-        self._pending_can: deque[tuple[DisconnectPin, DisconnectPin, CanBus, CanBus]] = deque()
+        self._pending_can: list[tuple[DisconnectPin, DisconnectPin, CanBus, CanBus]] = []
         self._port_drains: list[tuple[DisconnectPin, list[DisconnectPin]]] = []
         self._optional_grounds: set[int] = set()
         for cls in reversed(type(self).__mro__):
@@ -121,7 +125,13 @@ class Disconnect:
                     self._pins[pin.number] = pin
         self._check_capacity(len(self._pins))
 
-    def resolve(self, harness: Harness | None = None, *, _active_ids: set[int] | None = None) -> None:
+    def resolve(
+        self,
+        harness: Harness | None = None,
+        *,
+        _active_ids: set[int] | None = None,
+        _projected: Mapping[int, Iterable[WireSegment]] | None = None,
+    ) -> None:
         """Resolve any pending ``between()`` bindings against now-existing wires.
 
         Idempotent. Called automatically by ``Harness.segments()`` and
@@ -130,12 +140,17 @@ class Disconnect:
         ``CanBusLine`` adjacency can be checked.
         """
         if harness is not None and _active_ids is None:
-            _active_ids = {id(seg) for seg in harness._effective_segments()}
+            active, _, _projected = harness._projected_wiring(tuple(harness._pin_bindings()))
+            _active_ids = {id(segment) for segment in active}
         planned: dict[int, tuple[DisconnectPin, WireSegment]] = {}
         by_segment: dict[int, DisconnectPin] = {}
         unused_grounds: list[DisconnectPin] = []
         for pin, a, b, conductor_id in self._pending:
-            seg = _find_segment_between(a, b, conductor_id, _active_ids)
+            projected = _projected.get(id(a), ()) if _projected is not None else ()
+            try:
+                seg = _find_segment_between(a, b, conductor_id, _active_ids, projected)
+            except ValueError as exc:
+                raise LocatedError(str(exc), source=pin._source) from exc
             if seg is None and id(pin) in self._optional_grounds:
                 unused_grounds.append(pin)
                 continue
@@ -151,19 +166,14 @@ class Disconnect:
             by_segment[id(seg)] = pin
         drains = _plan_shield_drains(self, [seg for _, seg in planned.values()], _active_ids)
 
-        existing_shields = {id(pin._shield_group) for pin in self._pins.values() if pin._shield_group is not None}
-        can_drains = {
-            id(port_a._high.shield_group)
-            for _, _, port_a, _ in self._pending_can
-            if harness is not None and port_a._high.shield_group is not None
-        }
-        self._check_capacity(len(self._pins) - len(unused_grounds) + len(drains) + len(can_drains - existing_shields))
+        can_bindings = self._plan_can(harness, set(planned)) if harness is not None else []
+        can_drains = sum(binding.shield is not None and binding.drain is None for binding in can_bindings)
+        self._check_capacity(len(self._pins) - len(unused_grounds) + len(drains) + can_drains)
 
-        if self._pending_can and harness is not None:
-            while self._pending_can:
-                h_pin, l_pin, port_a, port_b = self._pending_can[0]
-                _resolve_can_disconnect(harness, h_pin, l_pin, port_a, port_b)
-                self._pending_can.popleft()
+        for binding in can_bindings:
+            binding.attach(self)
+        if harness is not None:
+            self._pending_can.clear()
 
         for pin, seg in planned.values():
             _attach_disconnect_pin_to_segment(pin, seg)
@@ -182,6 +192,37 @@ class Disconnect:
                 for end in (seg.end_a, seg.end_b):
                     if isinstance(end, Pin) and all(existing is not drain for existing in end.disconnect_pins):
                         end.disconnect_pins.append(drain)
+
+    def _plan_can(self, harness: Harness, occupied: set[int]) -> list[_CanBinding]:
+        occupied.update(id(pin) for pin in self._pins.values() if pin._can_bus is not None or pin._segments)
+        existing_hops = {(id(pin._can_bus), pin._can_pair) for pin in self._pins.values() if pin._can_bus is not None}
+        bindings = []
+        for h_pin, l_pin, port_a, port_b in self._pending_can:
+            try:
+                binding = _plan_can_binding(harness, h_pin, l_pin, port_a, port_b)
+            except ValueError as exc:
+                raise LocatedError(str(exc), source=h_pin._source) from exc
+            hop = (id(binding.bus), binding.pair)
+            if hop in existing_hops:
+                raise ValueError(f"Disconnect {self.id!r}: multiple pin assignments on the same CAN hop")
+            existing_hops.add(hop)
+            for pin in (h_pin, l_pin):
+                if id(pin) in occupied or pin._shield_group is not None:
+                    raise ValueError(f"Disconnect pin {_describe_disconnect_pin(pin)} is already assigned")
+                occupied.add(id(pin))
+            if binding.shield is not None:
+                binding.drain = next(
+                    (
+                        pin
+                        for pin in self._pins.values()
+                        if pin._shield_group is binding.shield and id(pin) not in occupied
+                    ),
+                    None,
+                )
+                if binding.drain is not None:
+                    occupied.add(id(binding.drain))
+            bindings.append(binding)
+        return bindings
 
     def __getitem__(self, number: int | str) -> DisconnectPin:
         return self._pins[number]
@@ -245,6 +286,7 @@ class Disconnect:
                 raise ValueError(f"CAN-bus Disconnect.between needs 2 pins (H, L); got {len(slots)}")
             h_slot, l_slot = slots
             h_pin, l_pin = self._allocate_pins([(h_slot, "CAN H", False), (l_slot, "CAN L", False)], reuse=True)
+            h_pin._source = l_pin._source = connection_source()
             self._pending_can.append((h_pin, l_pin, a, b))
             return [h_pin, l_pin]
 
@@ -339,19 +381,23 @@ class Disconnect:
 # ── private helpers ────────────────────────────────────────────────────────
 
 
-def _segments_between(a: object, b: object) -> Iterator[WireSegment]:
+def _segments_between(a: object, b: object, projected: Iterable[WireSegment] = ()) -> Iterator[WireSegment]:
     candidates = getattr(a, "_connections", None) or getattr(b, "_connections", None) or []
-    for seg in candidates:
+    for seg in (*candidates, *projected):
         if (seg.end_a is a and seg.end_b is b) or (seg.end_a is b and seg.end_b is a):
             yield seg
 
 
 def _find_segment_between(
-    a: object, b: object, conductor_id: str | None = None, active_ids: set[int] | None = None
+    a: object,
+    b: object,
+    conductor_id: str | None = None,
+    active_ids: set[int] | None = None,
+    projected: Iterable[WireSegment] = (),
 ) -> WireSegment | None:
     matches = [
         seg
-        for seg in _segments_between(a, b)
+        for seg in _segments_between(a, b, projected)
         if (active_ids is None or id(seg) in active_ids) and (conductor_id is None or seg.conductor_id == conductor_id)
     ]
     if len(matches) > 1:
@@ -372,9 +418,10 @@ def _bind_disconnect_pin(pin: DisconnectPin, a: object, b: object, conductor_id:
 
 def _raise_missing_segment(pin: DisconnectPin, a: object, b: object, conductor_id: str | None = None) -> NoReturn:
     detail = f" with conductor_id {conductor_id!r}" if conductor_id is not None else ""
-    raise ValueError(
+    raise LocatedError(
         f"Disconnect pin {_describe_disconnect_pin(pin)}: no wire segment found between "
-        f"{_endpoint_repr(a)} and {_endpoint_repr(b)}{detail} in the effective harness wiring"
+        f"{_endpoint_repr(a)} and {_endpoint_repr(b)}{detail} in the effective harness wiring",
+        source=pin._source,
     )
 
 
@@ -385,13 +432,24 @@ def _validate_binding(pin: DisconnectPin, seg: WireSegment, planned_pin: Disconn
             f"Segment {_endpoint_repr(seg.end_a)} ↔ {_endpoint_repr(seg.end_b)} already passes through "
             f"disconnect pin {_describe_disconnect_pin(existing_pin)}"
         )
-    if pin._segments and not any(s is seg for s in pin._segments):
+    if pin._segments and not any(_same_wire(existing, seg) for existing in pin._segments):
         raise ValueError(f"Disconnect pin {_describe_disconnect_pin(pin)} is already bound to a different segment")
+
+
+def _same_wire(a: WireSegment, b: WireSegment) -> bool:
+    return a is b or (
+        a._projected_from is not None
+        and a._projected_from is b._projected_from
+        and a.end_a is b.end_a
+        and a.end_b is b.end_b
+    )
 
 
 def _attach_disconnect_pin_to_segment(pin: DisconnectPin, seg: WireSegment) -> None:
     """Mark a segment as passing through its validated disconnect pin."""
-    if not any(s is seg for s in pin._segments):
+    if pin._segments and _same_wire(pin._segments[0], seg):
+        pin._segments[0] = seg
+    else:
         pin._segments.append(seg)
     seg.disconnect_pin = pin
 
@@ -432,114 +490,6 @@ def _port_pin_pairs(a, b, *, pins: list[int | str] | None) -> list[tuple[Pin, Pi
             hint = f"{getattr(a, '_name', type(a).__name__)} {attr}"
             pairs.append((pa, pb, hint))
     return pairs
-
-
-def _resolve_can_disconnect(harness, h_pin: DisconnectPin, l_pin: DisconnectPin, port_a, port_b) -> None:
-    """Bind every CAN H/L stub on a bus to the disconnect's H/L pins.
-
-    Validates that the two CAN ports belong to the same ``CanBusLine`` and are
-    adjacent (so the disconnect splits the bus into two halves). Each device on
-    the bus has H and L stub segments to a shared OffPageReference; we mark
-    every such segment with the corresponding disconnect pin so the renderer
-    annotates the row and BoM lists the rail under the disconnect.
-    """
-    bus = _find_can_bus_for_ports(harness, port_a, port_b)
-    if bus is None:
-        bus_count = len(getattr(harness, "can_buses", []) or [])
-        if bus_count == 0:
-            hint = (
-                " — the harness has no CanBusLine registered. If you create the bus "
-                "without binding it (e.g. `CanBusLine(...)` rather than `bus = CanBusLine(...)`) "
-                "autodetect can't pick it up; assign it to a variable."
-            )
-        else:
-            bus_names = [getattr(b, "name", "?") for b in harness.can_buses]
-            hint = (
-                f" — checked {bus_count} bus(es) ({bus_names!r}); neither contained both "
-                f"CAN ports' connectors. Verify both connectors are listed in CanBusLine.devices."
-            )
-        raise ValueError(
-            f"Disconnect {h_pin._disconnect.id!r}: no CanBusLine in harness contains both "
-            f"CAN ports passed to between(){hint}"
-        )
-    dev_a = bus.connector_for_pin(port_a._high)
-    dev_b = bus.connector_for_pin(port_b._high)
-    devices = list(bus.devices)
-    try:
-        idx_a = devices.index(dev_a)
-        idx_b = devices.index(dev_b)
-    except ValueError as exc:
-        raise ValueError(
-            f"Disconnect {h_pin._disconnect.id!r}: CAN port connector not found in CanBusLine {bus.name!r}"
-        ) from exc
-    if abs(idx_a - idx_b) != 1:
-        raise ValueError(
-            f"Disconnect {h_pin._disconnect.id!r}: CAN ports must be adjacent on "
-            f"CanBusLine {bus.name!r} (got positions {idx_a} and {idx_b}). v1 only "
-            f"supports adjacent-hop CAN disconnects."
-        )
-
-    if idx_a < idx_b:
-        low_side, high_side = port_a, port_b
-    else:
-        low_side, high_side = port_b, port_a
-    low_seg = _stub_segment_for(low_side._low)
-    high_seg = _stub_segment_for(high_side._high)
-
-    h_pin._can_pair = l_pin._can_pair = (id(devices[min(idx_a, idx_b)]), id(devices[max(idx_a, idx_b)]))
-    h_pin._can_bus = bus
-    h_pin._can_rail = "high"
-    if not h_pin.signal_name:
-        h_pin.signal_name = f"{bus.name} CAN H"
-    l_pin._can_bus = bus
-    l_pin._can_rail = "low"
-    if not l_pin.signal_name:
-        l_pin.signal_name = f"{bus.name} CAN L"
-    low_side._low.disconnect_pins.extend([h_pin, l_pin])
-    high_side._high.disconnect_pins.extend([h_pin, l_pin])
-    l_pin._segments.append(low_seg)
-    h_pin._segments.append(high_seg)
-
-    # CAN bus shields are single_oval and shared across the whole bus, so
-    # coverage detection doesn't apply. Always allocate a shield drain pin
-    # when the disconnect splits the bus.
-    sg = port_a._high.shield_group
-    disc = h_pin._disconnect
-    if sg is not None and disc is not None and not any(p._shield_group is sg for p in disc._pins.values()):
-        s_pin = disc._allocate_shield_drain_pin(sg, None)
-        # CAN annotates both sides of the split (low_side._low and high_side._high)
-        # with H+L pins; the shield drain rides along on the same rows.
-        low_side._low.disconnect_pins.append(s_pin)
-        high_side._high.disconnect_pins.append(s_pin)
-
-
-def _stub_segment_for(pin: Pin) -> WireSegment:
-    """Return the CanBus stub segment from a port pin to the shared OPR.
-
-    CanBus auto-connections live on the *class-level* pin (created at port
-    init), so an instance pin's `_connections` may be empty even though a
-    segment exists. Walk the connector class MRO to find it.
-    """
-    if pin._connections:
-        return pin._connections[0]
-    cls = pin._connector_class
-    if cls is not None:
-        attr = pin._attr_name
-        for c in cls.__mro__:
-            class_pin = vars(c).get(attr) if isinstance(c, type) else None
-            if isinstance(class_pin, Pin) and class_pin._connections:
-                return class_pin._connections[0]
-    raise ValueError(
-        f"CAN pin {pin.signal_name or pin.number!r} has no segment — has the CanBus port been initialized?"
-    )
-
-
-def _find_can_bus_for_ports(harness, port_a, port_b):
-    """Return the CanBusLine in ``harness`` covering both CAN ports' H pins, or None."""
-    for bus in getattr(harness, "can_buses", []) or []:
-        if bus.covers_pin(port_a._high) and bus.covers_pin(port_b._high):
-            return bus
-    return None
 
 
 def _port_shield_group(port: object) -> ShieldGroup | None:

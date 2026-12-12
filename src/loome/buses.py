@@ -16,7 +16,7 @@ from .model import Component, Connector, Pin, WireSegment
 from .ports import CanBus
 
 if TYPE_CHECKING:
-    from .bundles import Attachment
+    from ._internal.attachments import AttachmentEndpoint
     from .harness import Harness
 
 
@@ -84,8 +84,8 @@ class CanBusLine:
         """Return (device_a, device_b, trunk_distance) for each adjacent pair."""
         result: list[tuple[Connector, Connector, float]] = []
         for a, b in zip(self.devices, self.devices[1:]):
-            att_a = _attachment_for(harness, a)
-            att_b = _attachment_for(harness, b)
+            att_a = harness._attachment_for(a)
+            att_b = harness._attachment_for(b)
             if att_a is None or att_b is None:
                 continue
             if att_a.breakout.bundle is not att_b.breakout.bundle:
@@ -105,7 +105,7 @@ class CanBusLine:
         dev = self.connector_for_pin(pin)
         if dev is None:
             return None
-        att = _attachment_for(harness, dev)
+        att = harness._attachment_for(dev)
         return att.leg_length if att is not None else None
 
     def stub_lengths_for(self, pin: Pin, harness: "Harness") -> list[tuple[float, Connector]]:
@@ -122,7 +122,7 @@ class CanBusLine:
             dev_idx = self.devices.index(dev)
         except ValueError:
             return []
-        att = _attachment_for(harness, dev)
+        att = harness._attachment_for(dev)
         if att is None:
             return []
         results: list[tuple[float, Connector]] = []
@@ -156,9 +156,9 @@ def _component_connections(component: Component) -> dict[int, WireSegment]:
     }
 
 
-def routed_length(harness: "Harness", start: object, end: object) -> float | None:
+def routed_length(harness: "Harness", start: AttachmentEndpoint, end: AttachmentEndpoint) -> float | None:
     """Measure both endpoint legs and the trunk within the start bundle."""
-    source = _attachment_for(harness, start)
+    source = harness._attachment_for(start)
     if source is None:
         return None
     bundle = source.breakout.bundle
@@ -166,11 +166,3 @@ def routed_length(harness: "Harness", start: object, end: object) -> float | Non
     if target is None:
         return None
     return source.leg_length + bundle.distance(source.breakout, target.breakout) + target.leg_length
-
-
-def _attachment_for(harness: "Harness", target: object) -> "Attachment | None":
-    for bundle in harness.bundles:
-        att = bundle.attachment_for(target)
-        if att is not None:
-            return att
-    return None

@@ -2,11 +2,13 @@ from __future__ import annotations
 
 import copy
 import itertools
+from collections.abc import Mapping
 from contextvars import ContextVar
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Literal, Self
 
 from ._internal.names import default_signal_name
+from ._internal.source import SourceLocation, connection_source
 
 if TYPE_CHECKING:
     from .disconnects import DisconnectPin
@@ -99,21 +101,43 @@ class OffPageReference(Terminal):
 
 
 @dataclass
-class Fuse(Terminal):
+class _ProtectiveDevice(Terminal):
+    """The device itself is its protected output for compatibility with existing specs."""
+
     name: str = ""
     amps: int | float = 0
+    _supply: SupplyTerminal | None = field(default=None, init=False, repr=False, compare=False)
+
+    @property
+    def supply(self) -> SupplyTerminal:
+        if self._supply is None:
+            self._supply = SupplyTerminal(self)
+        return self._supply
 
     def display_name(self) -> str:
         return f"{self.name or self.id} {self.amps}A"
 
 
-@dataclass
-class CircuitBreaker(Terminal):
-    name: str = ""
-    amps: int | float = 0
+class Fuse(_ProtectiveDevice):
+    """Fuse with an optional separate supply connection."""
+
+
+class CircuitBreaker(_ProtectiveDevice):
+    """Circuit breaker with an optional separate supply connection."""
+
+
+@dataclass(init=False)
+class SupplyTerminal(Terminal):
+    """Input of a fuse or breaker. Access it through the device's supply property."""
+
+    device: Fuse | CircuitBreaker = field(repr=False, compare=False)
+
+    def __init__(self, device: Fuse | CircuitBreaker):
+        super().__init__(f"{type(device).__name__}.{device.id}.supply")
+        self.device = device
 
     def display_name(self) -> str:
-        return f"{self.name or self.id} {self.amps}A"
+        return f"{self.device.name or self.device.id} supply"
 
 
 @dataclass
@@ -183,6 +207,7 @@ class FuseBlock:
                 if isinstance(val, Fuse):
                     fuse = copy.copy(val)
                     fuse._connections = []
+                    fuse._supply = None
                     setattr(self, attr_name, fuse)
                     self.positions[attr_name] = fuse
 
@@ -229,6 +254,7 @@ class CBBusBar:
                         continue
                     breaker = copy.copy(val)
                     breaker._connections = []
+                    breaker._supply = None
                     setattr(self, attr_name, breaker)
                     self.positions[attr_name] = breaker
 
@@ -462,6 +488,7 @@ def _validate_identity(value: str | None, parameter: str) -> None:
 @dataclass
 class WireSegment:
     _assigned_wire_id: tuple[str | None, str] = field(default=(None, ""), init=False, repr=False, compare=False)
+    _projected_from: WireSegment | None = field(default=None, init=False, repr=False, compare=False)
     wire_id: str
     gauge: int | str
     color: str
@@ -476,6 +503,7 @@ class WireSegment:
     port_order: int | None = field(default=None, repr=False)
     disconnect_pin: "DisconnectPin | None" = field(default=None, repr=False)
     conductor_id: str | None = field(default=None, kw_only=True)
+    _source: SourceLocation | None = field(default_factory=connection_source, kw_only=True, repr=False, compare=False)
 
     def __post_init__(self) -> None:
         _validate_identity(self.conductor_id, "conductor_id")
@@ -495,35 +523,27 @@ class WireSegment:
         fed by a fuse is red too. Shared by the BoM and renderer so a wire's
         color is decided in one place.
         """
+        return self._color_for(None)
+
+    def _color_for(self, adjacency: Mapping[int, tuple[WireSegment, ...]] | None) -> str:
         if self.color:
             return self.color
-
-        found_power = False
-        found_ground = False
-        seen_segments: set[int] = set()
-        seen_endpoints: set[int] = set()
-
-        def visit_segment(seg: WireSegment) -> None:
-            nonlocal found_power, found_ground
-            if id(seg) in seen_segments:
-                return
-            seen_segments.add(id(seg))
-            for endpoint in (seg.end_a, seg.end_b):
-                if isinstance(endpoint, (Fuse, CircuitBreaker)):
-                    found_power = True
-                elif isinstance(endpoint, GroundSymbol):
-                    found_ground = True
-                elif isinstance(endpoint, (Pin, SpliceNode, BusBar)) and id(endpoint) not in seen_endpoints:
-                    seen_endpoints.add(id(endpoint))
-                    for adjacent in endpoint._connections:
-                        visit_segment(adjacent)
-
-        visit_segment(self)
-        if found_power:
-            return "R"
-        if found_ground:
-            return "B"
-        return "W"
+        pending = [self]
+        seen: set[int] = set()
+        fallback = "W"
+        while pending:
+            segment = pending.pop()
+            for endpoint in (segment.end_a, segment.end_b):
+                if id(endpoint) in seen:
+                    continue
+                seen.add(id(endpoint))
+                if isinstance(endpoint, (_ProtectiveDevice, SupplyTerminal)):
+                    return "R"
+                if isinstance(endpoint, GroundSymbol):
+                    fallback = "B"
+                elif isinstance(endpoint, (Pin, SpliceNode, BusBar)):
+                    pending.extend(endpoint._connections if adjacency is None else adjacency.get(id(endpoint), ()))
+        return fallback
 
 
 # ── pins ───────────────────────────────────────────────────────────────────
@@ -547,7 +567,8 @@ class Pin:
     def local_ground(self, label: str = "") -> None:
         comp = self._component
         owner = comp.label if comp is not None else (self._component_class.__name__ if self._component_class else "?")
-        conn = self._connector_class._connector_name if self._connector_class is not None else ""
+        owner_connector = self._connector or self._connector_class
+        conn = owner_connector._connector_name if owner_connector is not None else ""
         slot = f"{conn}.{self.number}" if conn else str(self.number)
         sym = GroundSymbol(id=f"lgnd_{owner}_{slot}", label=label, style="open", local=True)
         self.connect(sym)
@@ -712,9 +733,11 @@ class Component:
                 if isinstance(val, type) and issubclass(val, Connector) and val is not Connector:
                     conn = val()
                     conn._component = self
+                    conn._connector_name = attr_name
                     for pin_val in vars(conn).values():
                         if isinstance(pin_val, Pin):
                             pin_val._component = self
+                            pin_val._component_class = type(self)
                     setattr(self, attr_name, conn)
                     self._connectors[attr_name] = conn
                 elif isinstance(val, Pin):

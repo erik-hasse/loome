@@ -7,10 +7,11 @@ from pathlib import Path
 from threading import RLock
 from types import ModuleType
 
+from ._internal.source import LocatedError, SourceLocation, exception_source
 from .harness import Harness
 
 
-class SpecLoadError(ValueError):
+class SpecLoadError(LocatedError):
     """A harness specification could not be read or evaluated."""
 
 
@@ -54,7 +55,7 @@ def load_spec(path: Path) -> Harness:
     except SpecLoadError:
         raise
     except (Exception, SystemExit) as exc:
-        raise SpecLoadError(f"{path}: {exc}") from exc
+        raise SpecLoadError(f"{path}: {exc}", source=exception_source(exc) or SourceLocation(str(path))) from exc
 
 
 def _evaluate(path: Path, code) -> Harness:
@@ -79,7 +80,9 @@ def _evaluate(path: Path, code) -> Harness:
         exec(code, namespace)
         harness = namespace.get("harness")
         if not isinstance(harness, Harness):
-            raise SpecLoadError(f"{path}: spec must assign a 'harness' variable containing a Harness")
+            raise SpecLoadError(
+                f"{path}: spec must assign a 'harness' variable containing a Harness", source=SourceLocation(str(path))
+            )
         harness.autodetect(namespace)
         return harness
     finally:

@@ -3,9 +3,10 @@ from __future__ import annotations
 from typing import TypeAlias
 
 from ..disconnects import Disconnect
-from ..model import Component, Connector, SpliceNode, Terminal
+from ..model import Component, Connector, Pin, SpliceNode, Terminal
 
 AttachmentTarget: TypeAlias = Connector | Component | Terminal | SpliceNode | Disconnect
+AttachmentEndpoint: TypeAlias = AttachmentTarget | Pin
 
 
 def describe_attachment_target(target: AttachmentTarget) -> str:
@@ -13,7 +14,7 @@ def describe_attachment_target(target: AttachmentTarget) -> str:
         return target.label
     if isinstance(target, Connector):
         comp = getattr(target, "_component", None)
-        name = type(target)._connector_name or ""
+        name = target._connector_name or ""
         if isinstance(comp, Component):
             return f"{comp.label}.{name}" if name else comp.label
         return name or type(target).__name__

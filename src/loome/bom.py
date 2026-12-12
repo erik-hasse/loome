@@ -12,14 +12,10 @@ from __future__ import annotations
 import csv
 import io
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING
 
 from natsort import natsort_keygen
 
-from ._internal.endpoints import other_endpoint
-from ._internal.endpoints import pin_label as _pin_label
-from ._internal.endpoints import pin_owner_label as _class_owner_label
-from ._internal.endpoints import terminal_load_kind as _terminal_kind
 from .fabrication import (
     CableRun as BomShieldedRow,
 )
@@ -31,41 +27,20 @@ from .fabrication import (
 from .fabrication import (
     WireRun as BomWireRow,
 )
-from .model import (
-    BusBar,
-    CircuitBreaker,
-    Fuse,
-    Pin,
-    SpliceNode,
-    Terminal,
-    WireSegment,
+from .model import CircuitBreaker, SupplyTerminal
+from .protection import (
+    FuseScheduleEntry,
+    LoadEndpoint,
+    LoadKind,  # noqa: F401
+    build_fuse_schedule,  # noqa: F401
+    trace_loads,  # noqa: F401
 )
 
 if TYPE_CHECKING:
-    from .harness import Harness, ResolvedGraph
+    from .harness import Harness
 
 
 _natsort_key = natsort_keygen()
-
-LoadKind = Literal["pin", "busbar", "ground", "offpage", "terminal"]
-
-
-# ── data ────────────────────────────────────────────────────────────────────
-
-
-@dataclass
-class LoadEndpoint:
-    kind: LoadKind
-    label: str
-
-
-@dataclass
-class FuseScheduleEntry:
-    device: Fuse | CircuitBreaker
-    location: str
-    wire: WireSegment | None
-    wire_length: float | None
-    loads: list[LoadEndpoint] = field(default_factory=list)
 
 
 @dataclass
@@ -93,89 +68,6 @@ class Bom:
     disconnects: list[DisconnectEntry] = field(default_factory=list)
     shielded_cables: list[BomShieldedRow] = field(default_factory=list)
     system_totals: dict[str, SystemTotals] = field(default_factory=dict)
-
-
-def _expand_pin_load(pin: Pin, graph: ResolvedGraph) -> list[LoadEndpoint]:
-    if pin._component is not None:
-        return [LoadEndpoint(kind="pin", label=_pin_label(pin))]
-    matches = graph.instances_for(pin)
-    if matches:
-        return [LoadEndpoint(kind="pin", label=_pin_label(instance)) for instance in matches]
-    # Fall back to the class-level description.
-    conn_name = pin._connector_class._connector_name if pin._connector_class is not None else ""
-    sig = pin.signal_name or f"pin {pin.number}"
-    owner = _class_owner_label(pin)
-    label = f"[class] {owner}.{conn_name}.{sig}" if conn_name else f"[class] {owner}.{sig}"
-    return [LoadEndpoint(kind="pin", label=label)]
-
-
-# ── traversal ──────────────────────────────────────────────────────────────
-
-
-def trace_loads(
-    start: Fuse | CircuitBreaker,
-    harness: "Harness",
-    index: dict[int, list[WireSegment]] | None = None,
-    *,
-    graph: ResolvedGraph | None = None,
-) -> tuple[WireSegment | None, list[LoadEndpoint]]:
-    """Walk from a fuse/CB to all loads it protects.
-
-    Returns ``(first_wire, loads)``. Splice nodes fan out transparently; bus
-    bars fan out *and* are recorded as a load themselves.
-    """
-    graph = graph or harness.resolve()
-    idx = index if index is not None else graph.adjacency
-    visited: set[int] = {id(start)}
-    loads: list[LoadEndpoint] = []
-    first_wire: WireSegment | None = None
-    stack: list[tuple[WireSegment, object]] = [(s, start) for s in idx.get(id(start), [])]
-
-    while stack:
-        seg, came_from = stack.pop()
-        if first_wire is None:
-            first_wire = seg
-        other = other_endpoint(seg, came_from)
-        if id(other) in visited:
-            continue
-        visited.add(id(other))
-
-        if isinstance(other, Pin):
-            loads.extend(_expand_pin_load(other, graph))
-        elif isinstance(other, SpliceNode):
-            for s in idx.get(id(other), []):
-                if s is not seg:
-                    stack.append((s, other))
-        elif isinstance(other, BusBar):
-            loads.append(LoadEndpoint(kind="busbar", label=other.display_name()))
-            for s in idx.get(id(other), []):
-                if s is not seg:
-                    stack.append((s, other))
-        elif isinstance(other, Terminal):
-            loads.append(LoadEndpoint(kind=_terminal_kind(other), label=other.display_name()))
-
-    return first_wire, loads
-
-
-# ── collectors ─────────────────────────────────────────────────────────────
-
-
-def build_fuse_schedule(harness: "Harness") -> list[FuseScheduleEntry]:
-    graph = harness.resolve()
-    entries: list[FuseScheduleEntry] = []
-    for device in [*harness.fuses, *harness.circuit_breakers]:
-        wire, loads = trace_loads(device, harness, graph=graph)
-        length = harness.resolved_length(wire) if wire is not None else None
-        entries.append(
-            FuseScheduleEntry(
-                device=device,
-                location=harness.location_for(device),
-                wire=wire,
-                wire_length=length,
-                loads=loads,
-            )
-        )
-    return entries
 
 
 def _gauge_sort_key(g) -> int:
@@ -223,6 +115,8 @@ def build_bom(harness: "Harness") -> Bom:
 
     terminals_by_type: dict[str, list[str]] = {}
     for t in harness.terminals:
+        if isinstance(t, SupplyTerminal):
+            continue
         terminals_by_type.setdefault(type(t).__name__, []).append(t.id)
 
     return Bom(
@@ -266,7 +160,7 @@ def render_fuse_schedule_md(entries: list[FuseScheduleEntry], harness: "Harness"
             e.device.name or "",
             str(e.device.amps),
             e.location or "—",
-            e.wire.label if e.wire is not None else "—",
+            ", ".join(sorted(w.wire_id for w in e.output_wires)) or "—",
             harness.format_length(e.wire_length),
             _feed_label(e.loads),
         ]
@@ -449,7 +343,7 @@ def render_fuse_schedule_csv(entries: list[FuseScheduleEntry], harness: "Harness
                 e.device.name or "",
                 e.device.amps,
                 e.location or "",
-                e.wire.label if e.wire is not None else "",
+                ", ".join(sorted(w.wire_id for w in e.output_wires)),
                 harness.format_length(e.wire_length) if e.wire_length is not None else "",
                 "; ".join(ld.label for ld in e.loads),
             ]

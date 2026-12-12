@@ -1,8 +1,8 @@
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Mapping
-from dataclasses import dataclass, field
+from collections.abc import Iterable, Mapping
+from dataclasses import InitVar, dataclass, field
 from pathlib import Path
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Generator, NamedTuple
@@ -10,9 +10,13 @@ from typing import TYPE_CHECKING, Generator, NamedTuple
 if TYPE_CHECKING:
     from .wire_ids import WireIdAssignment
 
-from ._internal.endpoints import endpoint_description
+from ._internal.attachments import AttachmentEndpoint
+from ._internal.class_wiring import ClassWiring
+from ._internal.endpoints import endpoint_description, segment_fingerprint
+from ._internal.nets import NetIndex
 from ._internal.shields import segment_shield_groups
-from .bundles import Bundle
+from ._internal.source import LocatedError
+from .bundles import Attachment, Bundle
 from .buses import CanBusLine
 from .disconnects import Disconnect
 from .lengths import LengthPolicy
@@ -30,7 +34,9 @@ from .model import (
     ShieldDrainTerminal,
     ShieldGroup,
     SpliceNode,
+    SupplyTerminal,
     Terminal,
+    WireEndpoint,
     WireSegment,
 )
 from .validation import _can_coverage_diagnostics
@@ -76,12 +82,81 @@ class ResolvedGraph:
     pins: tuple[PinBinding, ...]
     adjacency: Mapping[int, tuple[WireSegment, ...]]
     instances: Mapping[int, tuple[Pin, ...]]
+    extra_endpoints: InitVar[Iterable[WireEndpoint]] = ()
+    can_buses: InitVar[Iterable[CanBusLine]] = ()
+    ambiguous_segments: tuple[WireSegment, ...] = ()
+    _nets: NetIndex = field(init=False, repr=False, compare=False)
+
+    def __post_init__(self, extra_endpoints: Iterable[WireEndpoint], can_buses: Iterable[CanBusLine]) -> None:
+        ambiguous_ids = {id(segment) for segment in self.ambiguous_segments}
+        segments = tuple(segment for segment in self.segments if id(segment) not in ambiguous_ids)
+        object.__setattr__(self, "_nets", NetIndex(segments, self.pins, extra_endpoints, can_buses, self.instances))
+
+    def require_unambiguous(self) -> None:
+        """Reject physical output when several instances could own one declared wire."""
+        if self.ambiguous_segments:
+            segment = self.ambiguous_segments[0]
+            raise LocatedError(
+                f"Ambiguous shared class wiring for {segment_fingerprint(segment)}. Define per-instance wiring.",
+                source=segment._source,
+            )
 
     def connections_for(self, endpoint: object) -> tuple[WireSegment, ...]:
         return self.adjacency.get(id(endpoint), ())
 
+    def color_for(self, segment: WireSegment) -> str:
+        """Infer wire color from active wiring only, respecting instance overrides."""
+        return segment._color_for(self.adjacency)
+
     def instances_for(self, endpoint: object) -> tuple[Pin, ...]:
         return self.instances.get(id(endpoint), ())
+
+    def template_for(self, segment: WireSegment) -> WireSegment:
+        """Return the declaring segment for an expanded wire."""
+        return segment._projected_from or segment
+
+    def net_members(
+        self,
+        endpoint: WireEndpoint,
+        *,
+        exclude: Iterable[WireSegment] = (),
+        stop_at: Iterable[WireEndpoint] = (),
+    ) -> tuple[WireEndpoint, ...]:
+        """Return reachable endpoints, including the start and any boundary reached.
+
+        Class fallbacks are represented by their instance pins. Exclusions
+        apply to the given wire or all wires expanded from a given template.
+        A class-level boundary stops at each of its effective instances.
+        An endpoint outside this graph has no members.
+        """
+        return tuple(
+            member
+            for node in self._nets.walk(endpoint, exclude, stop_at)
+            for member in self._nets.members.get(node, ())
+        )
+
+    def path_between(
+        self,
+        start: WireEndpoint,
+        end: WireEndpoint,
+        *,
+        exclude: Iterable[WireSegment] = (),
+        stop_at: Iterable[WireEndpoint] = (),
+    ) -> tuple[WireSegment, ...] | None:
+        """Return a shortest wire path in traversal order, or None if unreachable.
+
+        An empty path means both endpoints resolve to the same wiring node.
+        For CAN, the path uses the endpoint stubs of the modeled bus rail.
+        """
+        target = self._nets.node_for(end)
+        parents = self._nets.walk(start, exclude, stop_at, target)
+        if target not in parents:
+            return None
+        path = []
+        while (step := parents[target]) is not None:
+            target, segment = step
+            path.append(segment)
+        return tuple(reversed(path))
 
 
 @dataclass
@@ -113,6 +188,7 @@ class Harness:
     _can_topology_acknowledgments: dict[tuple[int, int | None], str] = field(
         default_factory=dict, init=False, repr=False, compare=False
     )
+    _class_wiring: ClassWiring = field(default_factory=ClassWiring, init=False, repr=False, compare=False)
     _wire_id_assignment: WireIdAssignment | None = field(default=None, init=False, repr=False, compare=False)
     _can_pair_ids: dict[tuple[int, int, int], str] = field(default_factory=dict, init=False, repr=False, compare=False)
     _preview_wire_ids: tuple[Path | None, dict[str, tuple[str, str]]] = field(
@@ -270,6 +346,14 @@ class Harness:
             if id(item) in visited:
                 continue
             visited.add(id(item))
+
+            # Discover both sides of a protective device without connecting their nets.
+            if isinstance(item, SupplyTerminal):
+                _register(item.device)
+                frontier.append(item.device)
+            elif isinstance(item, (Fuse, CircuitBreaker)) and item._supply is not None and item._supply._connections:
+                _register(item.supply)
+                frontier.append(item.supply)
 
             for seg in getattr(item, "_connections", []):
                 for sg in segment_shield_groups(seg):
@@ -449,20 +533,16 @@ class Harness:
                 )
         return warnings
 
-    def _attachment_for(self, endpoint):
+    def _attachment_for(self, endpoint: AttachmentEndpoint) -> Attachment | None:
         for bundle in self.bundles:
             att = bundle.attachment_for(endpoint)
             if att is not None:
                 return att
         return None
 
-    def _bundle_attachment_for(self, endpoint):
-        """Like ``_attachment_for`` but also returns the owning bundle."""
-        for bundle in self.bundles:
-            att = bundle.attachment_for(endpoint)
-            if att is not None:
-                return bundle, att
-        return None, None
+    def _bundle_attachment_for(self, endpoint: AttachmentEndpoint) -> tuple[Bundle, Attachment] | tuple[None, None]:
+        attachment = self._attachment_for(endpoint)
+        return (attachment.breakout.bundle, attachment) if attachment is not None else (None, None)
 
     def _collect_shield_groups(self, comp: Component) -> None:
         existing_ids = {id(sg) for sg in self.shield_groups}
@@ -501,16 +581,34 @@ class Harness:
         This allows multi-instance components to define per-instance wiring while
         single-instance components can rely on the class-level spec.
         """
-        result = self._effective_segments()
-        active_ids = {id(seg) for seg in result}
+        segments, _ = self._resolve_wiring(tuple(self._pin_bindings()))
+        return segments
+
+    def _projected_wiring(
+        self, pins: tuple[PinBinding, ...]
+    ) -> tuple[list[WireSegment], tuple[WireSegment, ...], dict[int, list[WireSegment]]]:
+        concrete_disconnects = {
+            frozenset((id(a), id(b))) for disconnect in self.disconnects for _, a, b, _ in disconnect._pending
+        }
+        segments, ambiguous = self._class_wiring.expand(self._effective_segments(pins), pins, concrete_disconnects)
+        projected: dict[int, list[WireSegment]] = defaultdict(list)
+        for segment in segments:
+            if segment._projected_from is not None:
+                for key in {id(segment.end_a), id(segment.end_b)}:
+                    projected[key].append(segment)
+        return segments, ambiguous, projected
+
+    def _resolve_wiring(self, pins: tuple[PinBinding, ...]) -> tuple[list[WireSegment], tuple[WireSegment, ...]]:
+        segments, ambiguous, projected = self._projected_wiring(pins)
+        active_ids = {id(segment) for segment in segments}
         for disc in self.disconnects:
-            disc.resolve(self, _active_ids=active_ids)
-        return result
+            disc.resolve(self, _active_ids=active_ids, _projected=projected)
+        return segments, ambiguous
 
     def resolve(self) -> ResolvedGraph:
         """Bind pending disconnects and index effective connections for read-only queries."""
-        segments = tuple(self.segments())
         pins = tuple(self._pin_bindings())
+        segments, ambiguous = self._resolve_wiring(pins)
         adjacency = defaultdict(list)
         instances = defaultdict(list)
         for segment in segments:
@@ -518,12 +616,28 @@ class Harness:
                 adjacency[key].append(segment)
         for binding in pins:
             instances[id(binding.effective)].append(binding.pin)
-            adjacency[id(binding.pin)] = adjacency[id(binding.effective)]
+        ambiguous_ids = {id(segment) for segment in ambiguous}
+        resolved_pins = []
+        for binding in pins:
+            effective = binding.effective
+            if binding.pin is not effective:
+                connections = adjacency[id(binding.pin)]
+                inherited = [
+                    segment for segment in adjacency[id(binding.effective)] if id(segment) not in ambiguous_ids
+                ]
+                if connections and not inherited:
+                    effective = binding.pin
+                    instances[id(effective)].append(binding.pin)
+                connections.extend(inherited)
+            resolved_pins.append(binding._replace(effective=effective))
         return ResolvedGraph(
-            segments,
-            pins,
+            tuple(segments),
+            tuple(resolved_pins),
             MappingProxyType({key: tuple(items) for key, items in adjacency.items()}),
             MappingProxyType({key: tuple(items) for key, items in instances.items()}),
+            (*self.splice_nodes, *self.terminals),
+            self.can_buses,
+            ambiguous_segments=ambiguous,
         )
 
     def _pin_bindings(self):
@@ -537,11 +651,11 @@ class Harness:
                         seen.add(id(pin))
                         yield PinBinding(comp, name, pin, pin if pin._connections else class_pin)
 
-    def _effective_segments(self) -> list[WireSegment]:
+    def _effective_segments(self, bindings: Iterable[PinBinding] | None = None) -> list[WireSegment]:
         pins: list[Pin] = []
         overridden: set[int] = set()
         fallback: set[int] = set()
-        for comp, name, pin, effective in self._pin_bindings():
+        for comp, name, pin, effective in self._pin_bindings() if bindings is None else bindings:
             if effective is pin:
                 owner = comp if name is None else comp._connectors[name]
                 overridden.add(id(getattr(type(owner), pin._attr_name)))
@@ -566,6 +680,8 @@ class Harness:
             _collect(endpoint)
 
         for terminal in self.terminals:
+            if isinstance(terminal, (Fuse, CircuitBreaker)) and terminal._supply is not None:
+                _collect(terminal.supply)
             for seg in terminal._connections:
                 if isinstance(seg.end_a, Terminal) and isinstance(seg.end_b, Terminal):
                     if id(seg) not in seen:

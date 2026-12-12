@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from collections import Counter
+from dataclasses import dataclass, field, replace
+from hashlib import sha256
 from typing import TYPE_CHECKING
 
 from natsort import natsort_keygen
 
 from ._internal.endpoints import endpoint_label as _endpoint_label
+from ._internal.endpoints import endpoint_path, segment_fingerprint
 from ._internal.endpoints import is_local_segment as _is_local_segment
 from ._internal.shields import (
     bucket_segments_by_component_pair,
@@ -18,8 +21,10 @@ from ._internal.systems import resolve_system as _resolve_system
 from .buses import routed_length
 from .disconnects import DisconnectPin
 from .model import (
+    Component,
     Pin,
     ShieldGroup,
+    WireEndpoint,
     WireSegment,
 )
 
@@ -92,10 +97,19 @@ class FabricationPlan:
     disconnects: list[DisconnectEntry]
     identities: dict[str, RunIdentity]
     segment_labels: dict[int, tuple[str, ...]]
+    _legacy_runs: dict[str, tuple[CableRun, RunIdentity]] = field(default_factory=dict, repr=False)
 
     def labels_for_segment(self, segment: WireSegment) -> tuple[str, ...]:
         """Physical IDs in endpoint order. Local and synthetic CAN stubs have no direct run."""
         return self.segment_labels.get(id(segment), ())
+
+    def run_id_at(self, segment: WireSegment, endpoint: WireEndpoint | None) -> str | None:
+        """Select the physical run at an endpoint, including class pin aliases."""
+        labels = self.labels_for_segment(segment)
+        if not labels:
+            return None
+        at_a = endpoint is segment.end_a or any(pin is endpoint for pin in self.graph.instances_for(segment.end_a))
+        return labels[0] if at_a else labels[-1]
 
     def runs(self):
         for row in self.wires:
@@ -129,11 +143,43 @@ def _dominant(values: list, mixed: str = "mixed"):
     return mixed
 
 
-def _component_label(seg: WireSegment) -> str:
-    for ep in (seg.end_b, seg.end_a):
-        if isinstance(ep, Pin) and ep._component is not None:
-            return ep._component.label
-    return ""
+def _cable_endpoint_owner(endpoint: WireEndpoint) -> object:
+    if isinstance(endpoint, Pin):
+        return endpoint._component or endpoint._component_class or endpoint
+    return endpoint
+
+
+def _bucket_details(buckets: list[list[WireSegment]]) -> list[tuple[str, str, bool]]:
+    """Choose stable suffixes and a physical orientation for each shared shield bucket."""
+    owners = [(_cable_endpoint_owner(bucket[0].end_a), _cable_endpoint_owner(bucket[0].end_b)) for bucket in buckets]
+    uses = Counter(id(owner) for pair in owners for owner in pair)
+
+    def order(endpoint: WireEndpoint, owner: object) -> tuple[bool, int, str]:
+        return (not isinstance(endpoint, Pin), -uses[id(owner)], endpoint_path(endpoint))
+
+    details = []
+    for bucket, (left, right) in zip(buckets, owners, strict=True):
+        first = bucket[0]
+        reverse = order(first.end_a, left) > order(first.end_b, right)
+        destination = left if reverse else right
+        if not isinstance(destination, Component):
+            destination = right if reverse else left
+        label = destination.label if isinstance(destination, Component) else ""
+        signature = "\n".join(sorted(segment_fingerprint(segment) for segment in bucket))
+        suffix = sha256(signature.encode()).hexdigest()[:12]
+        details.append((label, suffix, reverse))
+
+    labels = Counter(label for label, _, _ in details)
+    resolved = []
+    for label, suffix, reverse in details:
+        if not label:
+            resolved_label = suffix
+        elif labels[label] > 1:
+            resolved_label = f"{label}-{suffix}"
+        else:
+            resolved_label = label
+        resolved.append((resolved_label, suffix, reverse))
+    return resolved
 
 
 def _connector_label(conn) -> str:
@@ -193,13 +239,15 @@ def plan_fabrication(
         return assigned or shield.label.strip()
 
     if can_pair_ids is None:
-        can_pair_ids = getattr(harness, "_can_pair_ids", {}) or {}
-    validate_labels = segment_ids is not None or getattr(harness, "_wire_id_assignment", None) is not None
+        can_pair_ids = harness._can_pair_ids
+    validate_labels = segment_ids is not None or harness._wire_id_assignment is not None
     identities = {}
     segment_labels = {}
+    legacy_runs = {}
     wires: list[WireRun] = []
 
     graph = graph or harness.resolve()
+    graph.require_unambiguous()
     all_segments = list(graph.segments)
 
     shielded_cables: list[CableRun] = []
@@ -214,8 +262,7 @@ def plan_fabrication(
     for seg in all_segments:
         if segment_touches_single_oval_shield(seg):
             shielded_seg_ids.add(id(seg))
-    can_disc_cables: dict[tuple[int, int], list[CableRun]] = {}
-    can_disc_base_ids: dict[tuple[int, int], list[str]] = {}
+    can_disconnect_hops: dict[tuple[int, int, tuple[int, int]], tuple[str, CableRun, CableRun]] = {}
     for cbl in harness.can_buses:
         gauge = _can_pin_gauge(cbl.devices, all_segments)
 
@@ -229,7 +276,8 @@ def plan_fabrication(
         for i, (dev_a, dev_b) in enumerate(zip(cbl.devices, cbl.devices[1:]), start=1):
             length = routed_length(harness, dev_a, dev_b)
             base_id = can_pair_ids.get((id(cbl), id(dev_a), id(dev_b))) or f"{cbl.name}-{i}"
-            disc = pair_disc.get((id(dev_a), id(dev_b)))
+            pair = (id(dev_a), id(dev_b))
+            disc = pair_disc.get(pair)
             from_lbl = _connector_label(dev_a)
             to_lbl = _connector_label(dev_b)
             cable_sys = "CAN"
@@ -274,8 +322,7 @@ def plan_fabrication(
                 identities[row_a.cable_id] = RunIdentity(base_id, "-a")
                 identities[row_b.cable_id] = RunIdentity(base_id, "-b")
                 shielded_cables.extend([row_a, row_b])
-                can_disc_cables.setdefault((id(disc), id(cbl)), []).extend([row_a, row_b])
-                can_disc_base_ids.setdefault((id(disc), id(cbl)), []).append(base_id)
+                can_disconnect_hops[(id(disc), id(cbl), pair)] = (base_id, row_a, row_b)
 
     seen_sgs: set[int] = set()
     for sg in harness.shield_groups:
@@ -293,17 +340,18 @@ def plan_fabrication(
         # wire_ids.assign_wire_ids; fall back to the legacy synthetic id only
         # if no assignment ran (e.g. tests that bypass the CLI).
         canonical_id = shield_id(sg)
-        for index, bucket in enumerate(buckets, 1):
+        details = _bucket_details(buckets) if len(buckets) > 1 else [("", "", False)]
+        for index, (bucket, (label_suffix, key_suffix, reverse)) in enumerate(zip(buckets, details, strict=True), 1):
             for seg in bucket:
                 shielded_seg_ids.add(id(seg))
             if canonical_id:
-                cable_id = canonical_id
-                if len(buckets) > 1:
-                    cable_id = f"{canonical_id}@{_component_label(bucket[0])}"
+                cable_id = f"{canonical_id}@{label_suffix}" if label_suffix else canonical_id
             else:
                 sc_counter += 1
                 cable_id = f"SC-{sc_counter}"
-            identity = RunIdentity(canonical_id or cable_id, f"-c{index}" if len(buckets) > 1 else "")
+            identity = RunIdentity(canonical_id or cable_id, f"-c{key_suffix}" if key_suffix else "")
+            first = bucket[0]
+            start, end = (first.end_b, first.end_a) if reverse else (first.end_a, first.end_b)
             gauges = [s.gauge for s in bucket]
             colors = [s.color for s in bucket]
             row = CableRun(
@@ -311,39 +359,74 @@ def plan_fabrication(
                 conductors=len(bucket),
                 gauge=_dominant(gauges),
                 color=_dominant(colors) or "W",
-                length=harness.resolved_length(bucket[0]),
-                from_label=_endpoint_label(bucket[0].end_a),
-                to_label=_endpoint_label(bucket[0].end_b),
+                length=harness.resolved_length(first),
+                from_label=_endpoint_label(start),
+                to_label=_endpoint_label(end),
                 has_drain=sg.drain is not None or sg.drain_remote is not None,
                 system=_shield_system(bucket, harness),
                 marked=sg.marked,
             )
             rows_for_sg.append(row)
+            if key_suffix and canonical_id:
+                # Older builders identified these runs by declaration order
+                # and used the representative conductor's direction.
+                legacy_owner = next(
+                    (
+                        pin._component.label
+                        for pin in (first.end_b, first.end_a)
+                        if isinstance(pin, Pin) and pin._component is not None
+                    ),
+                    "",
+                )
+                legacy_row = replace(
+                    row,
+                    cable_id=f"{canonical_id}@{legacy_owner}",
+                    from_label=_endpoint_label(first.end_a),
+                    to_label=_endpoint_label(first.end_b),
+                )
+                legacy_identity = RunIdentity(canonical_id, f"-c{index}")
+            else:
+                legacy_row = None
             pins = [seg.disconnect_pin for seg in bucket]
             if not any(pins):
                 identities[cable_id] = identity
                 shielded_cables.append(row)
                 labels = (cable_id,)
+                if legacy_row is not None:
+                    legacy_runs[cable_id] = (legacy_row, legacy_identity)
             else:
                 pin = pins[0]
                 if not pin or not pin._disconnect or any(not p or p._disconnect is not pin._disconnect for p in pins):
                     raise ValueError(f"Cable {cable_id!r} has inconsistent disconnect coverage")
                 disc = pin._disconnect
                 disc_name = disc.label or disc.id
-                lengths = harness.resolved_sides(bucket[0]) or (None, None)
+                lengths = harness.resolved_sides(first) or (None, None)
+                if reverse:
+                    lengths = lengths[::-1]
                 labels = (cable_id + "A", cable_id + "B")
-                for label, length, start, end in (
+                for label, length, from_label, to_label in (
                     (labels[0], lengths[0], row.from_label, disc_name),
                     (labels[1], lengths[1], disc_name, row.to_label),
                 ):
                     identities[label] = RunIdentity(identity.base_id, identity.suffix + "-" + label[-1].lower())
-                    shielded_cables.append(replace(row, cable_id=label, length=length, from_label=start, to_label=end))
+                    shielded_cables.append(
+                        replace(row, cable_id=label, length=length, from_label=from_label, to_label=to_label)
+                    )
+                    if legacy_row is not None:
+                        legacy_side = ("B" if label[-1] == "A" else "A") if reverse else label[-1]
+                        legacy_runs[label] = (
+                            replace(
+                                legacy_row,
+                                cable_id=legacy_row.cable_id + legacy_side,
+                                length=length,
+                                from_label=legacy_row.from_label if legacy_side == "A" else disc_name,
+                                to_label=disc_name if legacy_side == "A" else legacy_row.to_label,
+                            ),
+                            RunIdentity(legacy_identity.base_id, f"{legacy_identity.suffix}-{legacy_side.lower()}"),
+                        )
+            start_owner, end_owner = _cable_endpoint_owner(start), _cable_endpoint_owner(end)
             for segment in bucket:
-                # A cable has one physical orientation even when a return
-                # conductor was declared in the opposite direction.
-                start = getattr(bucket[0].end_a, "_component", None)
-                end = getattr(bucket[0].end_b, "_component", None)
-                reversed_pair = start is not end and getattr(segment.end_a, "_component", None) is end
+                reversed_pair = start_owner is not end_owner and _cable_endpoint_owner(segment.end_a) is end_owner
                 segment_labels[id(segment)] = labels[::-1] if reversed_pair else labels
         sg_to_rows[id(sg)] = rows_for_sg
 
@@ -352,8 +435,8 @@ def plan_fabrication(
             continue
         if _is_local_segment(seg):
             continue
-        wid = segment_id(seg) or f"{seg.gauge}{seg.effective_color or '-'}-?"
-        color = seg.effective_color
+        color = graph.color_for(seg)
+        wid = segment_id(seg) or f"{seg.gauge}{color or '-'}-?"
         seg_sys = _segment_system(seg, harness)
 
         if seg.disconnect_pin is not None and seg.disconnect_pin._can_bus is None:
@@ -404,34 +487,23 @@ def plan_fabrication(
             from_label = ""
             to_label = ""
             if pin._can_bus is not None:
-                cables = can_disc_cables.get((id(disc), id(pin._can_bus)), [])
-                base_ids = can_disc_base_ids.get((id(disc), id(pin._can_bus)), [])
-                if cables:
-                    wid = ", ".join(base_ids) if base_ids else ", ".join(r.cable_id for r in cables)
-                    from_label = cables[0].from_label
-                    to_label = cables[-1].to_label
+                hop = (
+                    can_disconnect_hops.get((id(disc), id(pin._can_bus), pin._can_pair))
+                    if pin._can_pair is not None
+                    else None
+                )
+                if hop is not None:
+                    wid, row_a, row_b = hop
+                    from_label = row_a.from_label
+                    to_label = row_b.to_label
                 else:
                     from_label = f"CAN bus {pin._can_bus.name!r}"
                     to_label = f"{len(pin._segments)} stub(s)"
-                if pin._segments:
-                    gauge = pin._segments[0].gauge
-                    color = pin._segments[0].color
-            elif pin._shield_group is not None and pin._shield_group.single_oval:
-                # CAN-bus shield: look up the cables on this disconnect's bus.
-                bus = next(
-                    (p._can_bus for p in disc._pins.values() if p._can_bus is not None and p._shield_group is None),
-                    None,
-                )
-                cables = can_disc_cables.get((id(disc), id(bus)), []) if bus is not None else []
-                base_ids = can_disc_base_ids.get((id(disc), id(bus)), []) if bus is not None else []
-                if cables:
-                    wid = ", ".join(base_ids) if base_ids else ", ".join(r.cable_id for r in cables)
-                    from_label = cables[0].from_label
-                    to_label = cables[-1].to_label
+                if pin._shield_group is not None:
                     gauge = "drain"
-                else:
-                    from_label = "(shield foil)"
-                    to_label = "(shield foil)"
+                elif pin._segment is not None:
+                    gauge = pin._segment.gauge
+                    color = pin._segment.color
             elif pin._shield_group is not None:
                 sc_rows = sg_to_rows.get(id(pin._shield_group), [])
                 if sc_rows:
@@ -479,7 +551,7 @@ def plan_fabrication(
             )
         )
 
-    plan = FabricationPlan(graph, wires, shielded_cables, disconnects, identities, segment_labels)
+    plan = FabricationPlan(graph, wires, shielded_cables, disconnects, identities, segment_labels, legacy_runs)
     seen = set()
     for label, run in plan.runs():
         run.length = harness.length_policy.cut_length(run.length, harness.length_unit)
@@ -487,4 +559,6 @@ def plan_fabrication(
             raise ValueError(f"Duplicate physical label {label!r}")
         seen.add(label)
         identities.setdefault(label, RunIdentity(label))
+    for row, _ in legacy_runs.values():
+        row.length = harness.length_policy.cut_length(row.length, harness.length_unit)
     return plan

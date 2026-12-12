@@ -13,8 +13,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from ._internal.attachments import AttachmentTarget, describe_attachment_target
-from .model import Pin
+from ._internal.attachments import AttachmentEndpoint, AttachmentTarget, describe_attachment_target
+from .model import Pin, SupplyTerminal
 
 
 @dataclass
@@ -134,7 +134,7 @@ class Bundle:
         depth_a = sum(bk.length_from_parent for bk in path_a[: ancestors_a[id(node_b)]])
         return depth_a + depth_b
 
-    def attachment_for(self, endpoint: object) -> Attachment | None:
+    def attachment_for(self, endpoint: AttachmentEndpoint) -> Attachment | None:
         """Return the Attachment covering this endpoint, or None.
 
         Pins defer to their owning connector (or direct-pin component). When a
@@ -155,6 +155,8 @@ class Bundle:
                 keys.append(id(endpoint._component))
         else:
             keys.append(id(endpoint))
+            if isinstance(endpoint, SupplyTerminal):
+                keys.append(id(endpoint.device))
 
         for k in keys:
             att = self._attachment_by_target.get(k)
