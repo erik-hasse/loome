@@ -91,13 +91,13 @@
 <text x="62" y="377.0" font-size="10" fill="#1e293b" font-family="ui-monospace, monospace">Signal Out</text>
 <path d="M222,373.0 L238,373.0" stroke="#9ca3af" stroke-width="1.5" />
 <path d="M238,373.0 L552,373.0" stroke="#9ca3af" stroke-width="1.5" />
-<text x="242" y="370.0" font-size="7" fill="#94a3b8" font-family="ui-monospace, monospace">GEN22W03</text>
+<text x="242" y="370.0" font-size="7" fill="#94a3b8" font-family="ui-monospace, monospace">GEN22W06A / — | —</text>
+<text x="519.0" y="370.0" font-size="8" fill="#7c3aed" font-weight="bold" font-family="ui-monospace, monospace">DC1:2</text>
 <rect x="20" y="396" width="696" height="22" fill="#ffffff" stroke="#e2e8f0" stroke-width="0.5" />
 <path d="M56,396 L56,418" stroke="#cbd5e1" stroke-width="0.5" />
 <path d="M216,396 L216,418" stroke="#cbd5e1" stroke-width="0.5" />
 <path d="M238,407.0 L552,407.0" stroke="#9ca3af" stroke-width="1.5" />
-<text x="242" y="404.0" font-size="7" fill="#94a3b8" font-family="ui-monospace, monospace">GEN22W06A / — | —</text>
-<text x="519.0" y="404.0" font-size="8" fill="#7c3aed" font-weight="bold" font-family="ui-monospace, monospace">DC1:2</text>
+<text x="242" y="404.0" font-size="7" fill="#94a3b8" font-family="ui-monospace, monospace">GEN22W03</text>
 <path d="M238,373.0 L238,407.0" stroke="#9ca3af" stroke-width="1.5" />
 <rect x="20" y="228" width="696" height="202" rx="6" fill="none" stroke="#334155" stroke-width="2" />
 <rect x="20" y="444" width="696" height="68" rx="6" fill="#f8fafc" stroke="none" />
@@ -124,20 +124,20 @@
 <a href="#pr-Display-P1-3" target="_self" class="pin-link">
 <rect x="556" y="180" width="140" height="22" fill="none" pointer-events="all" />
 </a>
-<text x="560" y="359" font-size="8" fill="#1e3a5f" font-weight="bold" font-family="ui-monospace, monospace">Widget · J2</text>
+<text x="560" y="359" font-size="8" fill="#1e3a5f" font-weight="bold" font-family="ui-monospace, monospace">Sprocket</text>
 <rect x="556" y="362" width="140" height="22" rx="3" fill="#eff6ff" stroke="#93c5fd" stroke-width="1" />
 <path d="M582,362 L582,384" stroke="#93c5fd" stroke-width="0.5" />
 <text x="569.0" y="377.0" font-size="10" text-anchor="middle" fill="#64748b" font-family="ui-monospace, monospace">1</text>
 <text x="587" y="377.0" font-size="9" fill="#1e293b" font-family="ui-monospace, monospace">Signal</text>
-<a href="#pr-Widget-J2-1" target="_self" class="pin-link">
+<a href="#pr-Sprocket-1" target="_self" class="pin-link">
 <rect x="556" y="362" width="140" height="22" fill="none" pointer-events="all" />
 </a>
-<text x="560" y="393" font-size="8" fill="#1e3a5f" font-weight="bold" font-family="ui-monospace, monospace">Sprocket</text>
+<text x="560" y="393" font-size="8" fill="#1e3a5f" font-weight="bold" font-family="ui-monospace, monospace">Widget · J2</text>
 <rect x="556" y="396" width="140" height="22" rx="3" fill="#eff6ff" stroke="#93c5fd" stroke-width="1" />
 <path d="M582,396 L582,418" stroke="#93c5fd" stroke-width="0.5" />
 <text x="569.0" y="411.0" font-size="10" text-anchor="middle" fill="#64748b" font-family="ui-monospace, monospace">1</text>
 <text x="587" y="411.0" font-size="9" fill="#1e293b" font-family="ui-monospace, monospace">Signal</text>
-<a href="#pr-Sprocket-1" target="_self" class="pin-link">
+<a href="#pr-Widget-J2-1" target="_self" class="pin-link">
 <rect x="556" y="396" width="140" height="22" fill="none" pointer-events="all" />
 </a>
 <text x="560" y="481" font-size="8" fill="#1e3a5f" font-weight="bold" font-family="ui-monospace, monospace">Display · P1</text>

@@ -5,7 +5,7 @@ Two orderings live here:
 1. **Pin row order within a connector** — which row appears on top inside each
    connector block. Driven by ``pin_sort_keys``.
 2. **Leg order within a multi-direct pin** — which destination is the primary
-   row vs. continuation rows. Driven by ``leg_sort_key``.
+   row vs. continuation rows. Driven by ``sort_legs``.
 
 Both return tuple sort keys so the rule priority is visible at a glance. To
 add or reorder a rule, edit the tuple here — no engine changes required.
@@ -41,18 +41,21 @@ Pin row rules (priority order, highest first):
 ──────────────────────────────────────────────────────────────────────────────
 Leg rules for multi-direct pins (priority order):
 
+Within each shield priority (shielded legs first), use stable endpoint identities.
+
 1. Terminal legs first. A leg ending at a Terminal (ground triangle, off-page
    ref) takes the primary row so its wire runs straight to the right edge;
    Pin legs become continuation rows hanging off the jumper bar below.
 2. Same-remote-connector clustering among Pin legs.
-3. Remote pin number as tiebreaker.
+3. Jumpers follow external pin legs.
+4. Remote pin number and conductor ID break ties.
 """
 
 from __future__ import annotations
 
-from .._internal.endpoints import active_connections, other_endpoint
+from .._internal.endpoints import active_connections, endpoint_path, other_endpoint, pin_connector_name, pin_owner_label
 from .._internal.shields import segment_shield_for_endpoint
-from ..model import Pin, SpliceNode, Terminal, WireSegment
+from ..model import Pin, Terminal, WireSegment
 
 _INF = 10**9
 _PAIR_NONE = (_INF, _INF)
@@ -372,14 +375,12 @@ def sort_legs(segments: list[WireSegment], source_pin: Pin) -> list[WireSegment]
         # its own group below.
         sg = segment_shield_for_endpoint(seg, source_pin)
         shield_priority = 0 if (sg is not None and not sg.cable_only) else 1
-        if isinstance(remote, Terminal):
-            return (shield_priority, 0, 0, id(remote))
-        if isinstance(remote, SpliceNode):
-            return (shield_priority, 1, id(remote), (2, 0))
+        conductor = seg.conductor_id or ""
         if isinstance(remote, Pin):
-            comp_key = id(remote._component) if remote._component is not None else id(remote._component_class)
-            conn_key = id(remote._connector) if remote._connector is not None else id(remote._connector_class)
-            return (shield_priority, 1, comp_key, conn_key, _pin_number_key(remote))
-        return (shield_priority, 2, id(remote))
+            # Keep jumpers on continuation rows so the external wire owns the pin label.
+            priority = 3 if _is_self_jumper(seg, source_pin, source_pin) else 2
+            owner = getattr(remote._component, "stable_id", None) or pin_owner_label(remote)
+            return (shield_priority, priority, owner, pin_connector_name(remote), _pin_number_key(remote), conductor)
+        return (shield_priority, 0 if isinstance(remote, Terminal) else 1, endpoint_path(remote), conductor)
 
     return sorted(segments, key=key)

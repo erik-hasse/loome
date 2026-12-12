@@ -102,6 +102,8 @@ Keep installed N14EV constraints in [AGENTS.md](AGENTS.md) in force across every
 - [ ] **Spec loader follow-up** — add a subprocess mode for isolating trusted specs with process-global side effects.
 
 - [x] Publish test coverage in the CI job summary and log missing lines.
+- [x] Use stable endpoint ordering for wire legs and keep jumpers on continuation rows within a shield priority.
+  See `test_layout_ordering.py` and the inspected schematic golden.
 - [ ] **Invariant testing** — extend focused invariants for
   wire-ID uniqueness, BOM/builder/netlist parity, endpoint-direction independence, declaration-order
   independence, class-vs-instance wiring, and isolation of mutable state across component/container

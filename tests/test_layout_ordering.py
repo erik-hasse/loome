@@ -116,3 +116,22 @@ def test_sort_legs_prioritizes_shielded_pin_leg_over_unshielded_terminal_leg():
         seg_remote = source.J1.sig.connect(remote.J1.sig)
 
     assert sort_legs([seg_gnd, seg_remote], source.J1.sig) == [seg_remote, seg_gnd]
+
+
+def test_leg_order_uses_remote_identity_and_keeps_jumpers_after_external_runs():
+    class Device(Component):
+        class J1(Connector):
+            sig = Pin(1)
+            jumper = Pin(2)
+
+    local = Device("A")
+    right = Device("Right", stable_id="B")
+    left = Device("Left", stable_id="C")
+    pin = local.J1.sig
+    jumper = pin.connect(local.J1.jumper)
+    backup = pin.connect(left.J1.sig, conductor_id="second")
+    primary = pin.connect(left.J1.sig, conductor_id="first")
+    other = pin.connect(right.J1.sig)
+    expected = [other, primary, backup, jumper]
+    assert sort_legs(expected[::-1], pin) == expected
+    assert sort_legs(expected, pin) == expected
