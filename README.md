@@ -73,6 +73,9 @@ Every subcommand takes a spec file as its first positional argument. The spec mu
 
 Commands read an existing `<spec>.wires.yaml` sidecar when present so wire IDs stay stable, but they do not update that
 file unless `--write-wire-ids` is passed. Specs run as trusted Python code with access to your files and environment.
+Report and drawing commands check output paths against input specs and registries. They preview IDs
+and persist requested registry changes after output succeeds.
+
 Only run specs and imported modules you trust. The loader supplies `__file__`, `__name__` and sibling imports.
 
 ### Using the library
@@ -101,11 +104,23 @@ The Python API writes a sidecar by default when given a path. Use `persist=False
 `None` as the path to work entirely in memory. Duplicate fingerprints and colliding IDs are rejected.
 Sidecar writes use atomic replacement.
 
+### Connectivity queries
+
+Use `graph = harness.resolve()` after editing wiring. `graph.net_members(pin)` returns reachable
+endpoints including the start. `graph.path_between(a, b)` returns a shortest tuple of segments,
+an empty tuple for the same node, or `None` when unreachable. Both queries accept `exclude=[wire]`
+and `stop_at=[terminal]`. Boundaries are included in results and stop further traversal.
+Disconnects preserve continuity. CAN queries keep high and low rails separate and use logical
+bus stubs. Use the fabrication plan for physical cables and routed lengths.
+
 ### Stable identities and parallel wires
 
 Use `Device("Display name", stable_id="source")` to keep wire IDs across component renames.
 For an existing instance wired directly, use its previous label as the stable ID and check the registry
-before saving. Shared class wiring needs explicit per-instance connections when ownership is ambiguous.
+before saving. Loome expands class defaults into individual runs when their endpoints identify a unique pairing.
+An instance connection overrides its pin’s class wiring. For unrelated classes with several possible
+pairings, or a shield template shared across several physical cables, wire the instances explicitly.
+Validation reports `ambiguous-class-wiring` before the registry can be updated.
 
 Give parallel conductors distinct names and select the conductor at a disconnect.
 
@@ -158,11 +173,17 @@ component navigation and a searchable checklist. Every physical run can be toggl
 wires hidden from the drawing. Disconnect sides have separate checkboxes. The browser saves progress locally.
 Use **Export progress** to save `<spec>.progress.json`. **Import progress** merges completed runs for a matching
 plan. Older builder YAML files contain wire identities and cannot restore side-specific progress.
-The new progress format has a separate storage key, so previous browser sessions do not automatically carry over.
+When a shield spans several device pairs, builder keys now identify each pair independently of
+declaration order. The builder can read saved or exported progress from the earlier positional
+keys only when the complete prior plan matches and every key is recognized. Other revisions
+still require a separate review.
 
 ### `loome bundle <spec>`
 
-Renders the physical bundle topology as SVG — the tree of breakout nodes, trunk lengths, and connector stubs.
+Renders the physical bundle topology as SVG with breakout nodes, trunk lengths and connector stubs.
+Attachment rows use the routed length and ID on that side of a disconnect. Unmarked cables are
+shown as unlabeled. CAN schematic rows follow the bound high and low pins even with custom signal names.
+Each adjacent CAN pair crossing a disconnect has its own shield drain.
 
 | Flag | Default | Description |
 |------|---------|-------------|
@@ -193,6 +214,22 @@ Emits a fuse/circuit-breaker schedule listing what each protective device feeds.
 | `--write-wire-ids` | off | Update `<spec>.wires.yaml` with generated wire IDs |
 | `--check-wire-ids` | off | Fail if generated wire IDs would update `<spec>.wires.yaml` |
 
+A fuse or circuit breaker is the protected output. Connect upstream wiring to its separate
+`.supply` terminal. Connection direction has no significance.
+
+```python
+rail = BusBar("Main")
+feed = Fuse("F1", amps=5)
+rail >> feed.supply
+feed >> radio.power
+```
+
+Existing specs can omit the supply connection. A bus bar connected directly to the device
+is downstream. The schedule follows jumpers, splices and distribution bars and stops at other
+terminal symbols. JSON includes `supply_wire_ids` and `output_wire_ids`. The singular wire and
+length fields are null when there is no unique output wire. Validation flags multiple wires at
+a supply, joined protected outputs and wiring around a protective device.
+
 ### `loome validate <spec>`
 
 Checks bundle topology, duplicate component labels, active pin numbers, scoped terminal IDs,
@@ -201,8 +238,9 @@ Missing termination hooks now produce validation diagnostics. Loome recognizes m
 and active straps created by `can_terminate()`. It cannot infer termination from arbitrary manually
 wired pins. Successful validation does not establish electrical suitability.
 
-Use `--format json` for diagnostic codes, severity and messages. Any diagnostic gives a nonzero exit
-status and prevents `validate --write-wire-ids` from updating the registry.
+Use `--format json` for diagnostic codes, severity and messages. The optional `source` object
+holds a path and line number when available for spec failures, invalid colors, missing disconnect
+connections and duplicate identities. Any diagnostic gives a nonzero exit status and prevents `validate --write-wire-ids` from updating the registry.
 
 Both N14EV examples document incomplete routes explicitly. To acknowledge a missing attachment,
 call `harness.acknowledge_can_topology(connector, bus=bus, reason="Routing pending")`. Omit `bus`

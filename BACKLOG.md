@@ -2,20 +2,21 @@
 
 ## Resume here
 
-Use this file as the persistent work list. Start with the first actionable unchecked item under
-Immediate priorities. Check the working tree and recent commits for partial work. Update this list
-with each completed change, including remaining scope and the tests that demonstrate completion.
+The architecture and correctness review is complete. Pause here for feature evaluation.
+Check the working tree and recent commits before resuming. When a new priority is selected,
+record it here and update this list with completed work, remaining scope and regression tests.
 Keep installed N14EV constraints in [AGENTS.md](AGENTS.md) in force across every milestone.
 
 ## Phase status
 
 This map reconstructs the review milestones from the work history. The original phase boundaries
-were not recorded. Finish the correctness pass before evaluating additional features.
+were not recorded.
 
 1. **Foundation — delivered.** Resolved wiring, fabrication plan, registry safety, installed wing
    fixtures and scoped spec loading. See `61d15db` and the completed review work below.
-2. **Architecture and correctness — active.** Close the issues under Immediate priorities and run
-   the suite, pre-commit, installed-wing checks and both example registry checks before pausing.
+2. **Architecture and correctness — completed.** See the review checks below and commits
+   `b0f0ecb`, `7d591a6`, `305a735`, `ff7a49a` and `6931170`. Recheck with `uv run pytest`,
+   `uv run pre-commit run -a` and `uv run loome validate <spec> --check-wire-ids` on each N14EV variant.
 3. **Additional features — paused for review.** Reports, builder progress, stable identities and
    cut allowances have already landed. Defer new output formats, symbols, importers and UI work.
 
@@ -32,13 +33,14 @@ were not recorded. Finish the correctness pass before evaluating additional feat
 - [x] Deliver JSON netlists, BOMs and fuse schedules, cut lists, termination reports and revision comparisons.
   See `test_exports.py`, `test_terminations.py`, `test_revisions.py` and `test_cli.py`.
 
+## Review checks
 
-## Immediate priorities
-
-- [ ] Verify class wiring expansion and ambiguous ownership across registry, fabrication, drawing and terminations.
-- [ ] Verify independent CAN hops through one disconnect and multi-destination shield identities.
-- [ ] Route layout, colors and reports through effective connections, including instance overrides.
-- [ ] Verify command output safety, failed command side effects and registry persistence.
+- [x] Verify class wiring expansion, repeated connector slots, concrete disconnects, active colors and
+  agreement across registry, BOM, netlist, drawings and terminations. See `test_graph_outputs.py`.
+- [x] Identify each CAN hop and shield drain at a shared disconnect. See `test_can_disconnect_hops.py`.
+- [x] Keep multi-destination shield identities stable across reversed declarations. Accept legacy progress
+  only for the exact prior plan and known keys. See `test_shield_buckets.py` and `test_builder_legacy_progress.py`.
+- [x] Guard CLI output collisions, including path aliases. Save IDs after successful output. See `test_cli.py`.
 - [x] Separate supply and protected nets, detect multiple feeds and bypasses. See `test_protection.py`.
 - [x] Locate spec errors, unsupported colors and duplicate wire fingerprints. See `test_cli.py`.
 - [x] Validate unsupported wire colors, CAN membership, routes and termination placement.
@@ -110,8 +112,8 @@ were not recorded. Finish the correctness pass before evaluating additional feat
 
 ## Internal cleanup
 
-- [ ] **Resolution follow-up** — keep moving callers onto the resolved graph and fabrication plan. Expand
-  multi-instance class wiring into individual physical runs where the physical pairing is unambiguous.
+- [x] Expand per-instance class wiring for unambiguous runs. Reject ambiguous class pairs and shared
+  shield templates that need per-instance declarations before producing physical runs.
 - [x] Support stable component identities, parallel conductors and explicit disconnect selection.
   See `test_stable_conductors.py` for registry and netlist checks.
 - [ ] **Spec loader follow-up** — add a subprocess mode for isolating trusted specs with process-global side effects.
@@ -119,32 +121,14 @@ were not recorded. Finish the correctness pass before evaluating additional feat
 - [x] Publish test coverage in the CI job summary and log missing lines.
 - [x] Use stable endpoint ordering for wire legs and keep jumpers on continuation rows within a shield priority.
   See `test_layout_ordering.py` and the inspected schematic golden.
-- [ ] **Invariant testing** — extend focused invariants for
-  wire-ID uniqueness, BOM/builder/netlist parity, endpoint-direction independence, declaration-order
-  independence, class-vs-instance wiring, and isolation of mutable state across component/container
-  instances.
-
-- [ ] **Split oversized modules** — `bom.py`, `renderers/wires.py`, `renderers/svg.py`,
-  `disconnects.py`, and `ports.py` each carry several responsibilities. Break them into smaller
-  collector, model, layout, and formatting helpers so future changes have narrower blast radius.
-
-- [ ] **Extract CLI command bodies** — move `loome` command behavior into testable functions that return
-  structured results/status instead of printing and exiting directly. Keep the argparse layer thin.
-
+- [x] Add invariant tests for identity, direction, declaration order, class overrides, per-instance
+  state and report parity. See the review checks above and `test_can_bus_line.py`.
+- [x] Separate protection tracing, port binding, CAN disconnect planning, shield planning, remote boxes
+  and CAN row selection into dedicated modules. Keep layout and reports on resolved wiring.
+- [x] Keep argument parsing in `cli.py` and return command status and diagnostics from `_internal/commands.py`.
 - [x] Separate validation rules and surface spec, wiring and identity failures in JSON diagnostics.
-
-- [ ] **Reduce renderer coupling** — endpoint/remote-end resolution and render-time row/shield indexes are
-  now shared instead of built inline in `renderers/svg.py`. SVG geometry decisions, presentation
-  attributes, and DOM construction are still interleaved; continue extracting
-  render planning so schematic features can be added without threading state through low-level
-  drawing functions.
-
-- [ ] **Tighten typing around endpoints and attachments** — endpoint helper protocols and an
-  `AttachmentTarget` alias now exist under `loome._internal`, but many call sites still accept broad
-  `object`s. Continue by adding small shared types for renderable terminal-like objects and using the
-  helper types more consistently in bundle/layout APIs. Replace dynamically attached harness state
-  such as wire-ID assignments and builder plans with explicit typed fields where practical.
-
+- [x] Type harness assignments and bundle endpoint lookups. Share attachment resolution across
+  CAN, bundle schedules and harness lengths. Keep the builder tied to the assigned fabrication plan.
 - [ ] **Builder migrations** — add an explicit way to transfer progress across reviewed revisions.
 
 ## Larger features
@@ -163,7 +147,6 @@ were not recorded. Finish the correctness pass before evaluating additional feat
 - [ ] **Pinout/component import helpers** — provide a workflow for creating `Component` classes from
   structured pinout data (CSV/YAML, and eventually extracted PDF tables). This would reduce the
   cost of adding new avionics boxes and make built-in component definitions easier to audit.
-
 
 ## Further review items
 
