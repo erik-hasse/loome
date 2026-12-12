@@ -169,3 +169,22 @@ def test_parallel_shield_members_require_distinct_identities():
     h.autodetect(locals())
     with pytest.raises(ValueError, match="Duplicate wire fingerprint"):
         assign_wire_ids(h, None)
+
+
+def test_concrete_disconnect_preserves_other_class_legs_on_same_pin():
+    class Unit(Component):
+        feed = Pin(1)
+        jumper = Pin(2)
+
+    unit = Unit("A")
+    fuse = Fuse("F")
+    Unit.feed >> Unit.jumper
+    Unit.feed >> fuse
+    mate = Disconnect("D")
+    mate.between(unit.feed, fuse)
+    harness = Harness("Mixed")
+    harness.autodetect(locals())
+    assign_wire_ids(harness, None)
+    rows = json.loads(render_terminations(harness, "json"))["terminations"]
+    assert {row["status"] for row in rows if row["pin"] == 1} == {"connected", "local"}
+    assert len(layout(harness).pin_rows[id(unit.feed)].connections) == 2

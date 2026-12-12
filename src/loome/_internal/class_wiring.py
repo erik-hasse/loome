@@ -35,6 +35,25 @@ class ClassWiring:
             if pin is not binding.effective:
                 instances[id(binding.effective)][slot] = pin
 
+        # If one leg must be projected, project every class leg sharing that
+        # pin. Otherwise one pin has two identities and a row can lose a leg.
+        concrete = {key for key, targets in instances.items() if len(targets) > 1}
+        neighbors: dict[int, set[int]] = defaultdict(set)
+        for segment in segments:
+            ends = (segment.end_a, segment.end_b)
+            keys = {id(end) for end in ends if id(end) in instances}
+            for key in keys:
+                neighbors[key].update(keys)
+            if keys and concrete_disconnects:
+                pair = frozenset(id(next(iter(instances.get(id(end), {}).values()), end)) for end in ends)
+                if pair in concrete_disconnects:
+                    concrete.update(keys)
+        pending = list(concrete)
+        while pending:
+            linked = neighbors[pending.pop()] - concrete
+            concrete.update(linked)
+            pending.extend(linked)
+
         wires = []
         ambiguous = []
         used = set()
@@ -72,12 +91,7 @@ class ClassWiring:
                     for pin_a in (left.values() if left else (a,))
                     for pin_b in (right.values() if right else (b,))
                 ]
-            if (
-                len(left) <= 1
-                and len(right) <= 1
-                and len(pairs) == 1
-                and (not (left or right) or frozenset(map(id, pairs[0])) not in concrete_disconnects)
-            ):
+            if len(pairs) == 1 and id(a) not in concrete and id(b) not in concrete:
                 wires.append(segment)
                 continue
             if pairs and (segment.shielded or segment_shield_groups(segment)):
