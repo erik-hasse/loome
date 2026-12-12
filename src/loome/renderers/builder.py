@@ -75,7 +75,7 @@ def builder_entries_for_script(harness) -> list[dict]:
                 "gauge": run.gauge,
                 "color": run.color,
                 "length": run.length,
-                "unit": harness.length_unit,
+                "unit": harness.cut_unit,
             }
         )
     return entries

@@ -15,6 +15,7 @@ from ._internal.shields import segment_shield_groups
 from .bundles import Bundle
 from .buses import CanBusLine
 from .disconnects import Disconnect
+from .lengths import LengthPolicy
 from .model import (
     CircuitBreaker,
     CircuitBreakerBank,
@@ -105,6 +106,8 @@ class Harness:
     fuse_blocks: list[FuseBlock] = field(default_factory=list)
     cb_banks: list[CircuitBreakerBank] = field(default_factory=list)
     disconnects: list[Disconnect] = field(default_factory=list)
+
+    length_policy: LengthPolicy = field(default_factory=LengthPolicy, kw_only=True)
 
     _wire_id_assignment: WireIdAssignment | None = field(default=None, init=False, repr=False, compare=False)
     _can_pair_ids: dict[tuple[int, int, int], str] = field(default_factory=dict, init=False, repr=False, compare=False)
@@ -291,13 +294,17 @@ class Harness:
         for bundle in self.bundles:
             bundle.freeze()
 
-    def format_length(self, length: float | None) -> str:
+    @property
+    def cut_unit(self) -> str:
+        return self.length_policy.unit or self.length_unit
+
+    def format_length(self, length: float | None, *, unit: str | None = None) -> str:
         """Render a numeric length in this harness's display unit, or '—' for None."""
         if length is None:
             return "—"
         if float(length).is_integer():
-            return f"{int(length)} {self.length_unit}"
-        return f"{length:g} {self.length_unit}"
+            return f"{int(length)} {unit or self.length_unit}"
+        return f"{length:g} {unit or self.length_unit}"
 
     def format_wire_length(self, seg: WireSegment) -> str:
         """Format the physical length(s) of this wire for inline display.

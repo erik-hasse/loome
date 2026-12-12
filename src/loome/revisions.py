@@ -37,7 +37,7 @@ def _snapshot(harness: Harness) -> dict[str, dict]:
                     )
 
     runs = {}
-    for run in _cut_rows(plan, harness.length_unit):
+    for run in _cut_rows(plan, harness.cut_unit):
         run_id = run["id"]
         base_id = run["base_id"]
         pins = [*pins_by_id[base_id]]
@@ -65,8 +65,8 @@ def render_diff(before: Harness, after: Harness) -> str:
             changed.append({"id": run_id, "fields": fields})
     result = {
         "version": 1,
-        "before": {"harness": before.name, "length_unit": before.length_unit},
-        "after": {"harness": after.name, "length_unit": after.length_unit},
+        "before": {"harness": before.name, "length_unit": before.cut_unit},
+        "after": {"harness": after.name, "length_unit": after.cut_unit},
         "added": [new[run_id] for run_id in sorted(new.keys() - old.keys())],
         "removed": [old[run_id] for run_id in sorted(old.keys() - new.keys())],
         "changed": changed,

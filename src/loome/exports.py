@@ -31,7 +31,7 @@ def render_bom_json(bom: Bom, harness: Harness) -> str:
     data["connectors"] = [
         {"component": component, "connector": connector, "pins": pins} for component, connector, pins in bom.connectors
     ]
-    return _render_json(harness, **data)
+    return _render_json(harness, length_unit=harness.cut_unit, **data)
 
 
 def render_fuses_json(schedule: list[FuseScheduleEntry], harness: Harness) -> str:
@@ -76,9 +76,9 @@ def _cut_rows(plan: FabricationPlan, length_unit: str):
 
 
 def render_cut_list(harness: Harness, format: Literal["csv", "json"] = "csv") -> str:
-    runs = _cut_rows(plan_fabrication(harness), harness.length_unit)
+    runs = _cut_rows(plan_fabrication(harness), harness.cut_unit)
     if format == "json":
-        return _render_json(harness, runs=list(runs))
+        return _render_json(harness, length_unit=harness.cut_unit, runs=list(runs))
     if format != "csv":
         raise ValueError(f"Unknown cut list format {format!r}")
     buffer = io.StringIO(newline="")
@@ -228,5 +228,5 @@ def render_netlist(harness: Harness) -> str:
         segments=segment_rows,
         bundles=bundles,
         can_buses=can_buses,
-        runs=list(_cut_rows(plan, harness.length_unit)),
+        runs=list(_cut_rows(plan, harness.cut_unit)),
     )

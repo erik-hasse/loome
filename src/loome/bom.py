@@ -295,7 +295,7 @@ def _bom_combined_rows(bom: Bom, harness: "Harness") -> list[list[str]]:
                     "1",
                     str(r.gauge),
                     r.color or "",
-                    harness.format_length(r.length),
+                    harness.format_length(r.length, unit=harness.cut_unit),
                     "",
                     r.from_label,
                     r.to_label,
@@ -312,7 +312,7 @@ def _bom_combined_rows(bom: Bom, harness: "Harness") -> list[list[str]]:
                     str(r.conductors),
                     str(r.gauge),
                     r.color or "",
-                    harness.format_length(r.length),
+                    harness.format_length(r.length, unit=harness.cut_unit),
                     _shield_label(r),
                     r.from_label,
                     r.to_label,
@@ -328,7 +328,12 @@ _COMBINED_HEADERS = ["ID", "Cond.", "Gauge", "Color", "Length", "Shield", "From"
 
 def _bom_gauge_rows(bom: Bom, harness: "Harness") -> list[list[str]]:
     return [
-        [g, str(t.count), harness.format_length(t.total_length if t.count > t.unresolved else None), str(t.unresolved)]
+        [
+            g,
+            str(t.count),
+            harness.format_length(t.total_length if t.count > t.unresolved else None, unit=harness.cut_unit),
+            str(t.unresolved),
+        ]
         for g, t in sorted(bom.gauge_totals.items(), key=lambda kv: _gauge_sort_key(kv[0]))
     ]
 
@@ -337,7 +342,7 @@ def _bom_system_rows(bom: Bom, harness: "Harness") -> list[list[str]]:
     rows = []
     for sys_code, t in sorted(bom.system_totals.items()):
         items = t.wires + t.cables
-        length = harness.format_length(t.total_length) if t.total_length and t.unresolved < items else "—"
+        length = harness.format_length(t.total_length, unit=harness.cut_unit) if t.unresolved < items else "—"
         rows.append([sys_code, str(t.wires), str(t.cables), str(t.conductors), length, str(t.unresolved)])
     return rows
 

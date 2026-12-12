@@ -194,11 +194,29 @@ loome diff old.py new.py -o changes.json
 - `cut-list` and `terminations` accept `--format csv` (default) or `--format json`. The former emits one
   row per physical run, the latter one per termination, including unused pins and local connections.
   Use the `label` column for printing. A blank or null length is unresolved. Lengths include routed legs
-  and trunk distances without manufacturing allowances. CAN trunk distances remain available separately.
+  and trunk distances. Manufacturing allowances default to zero. CAN trunk distances remain available separately.
 - `netlist` exports versioned JSON with component, connector, pin, splice, terminal, segment, disconnect,
   CAN, bundle and run records. Entity keys are local to the export.
 - `diff` compares physical run IDs across two trusted specs, reporting additions, removals and changed fields
   as JSON. Keep each revision with its own registry for a meaningful comparison. The command is read-only.
+
+### Cut lengths
+
+```python
+from loome import Harness, LengthPolicy
+
+harness = Harness("Panel", length_unit="in", length_policy=LengthPolicy(
+    unit="mm", slack_percent=5, extra_per_end=10, minimum=80, round_up=5,
+))
+```
+
+Each physical run is converted from the harness unit to the cut unit (`mm`, `cm`, `m`, `in` or `ft`).
+Loome adds percentage slack, adds a fixed allowance at both ends, applies the minimum, then rounds up
+to the requested increment. Fixed amounts are in the cut unit. Each disconnect side gets its own allowance.
+A cable gets one allowance regardless of conductor count. Unresolved lengths stay unknown.
+
+BOM totals, cut lists, builder entries and netlist runs use cut lengths. Schematic dimensions, bundle geometry,
+fuse schedules and netlist segments retain routed lengths in the original unit.
 
 ## Defining components
 

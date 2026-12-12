@@ -481,7 +481,8 @@ def plan_fabrication(
 
     plan = FabricationPlan(graph, wires, shielded_cables, disconnects, identities, segment_labels)
     seen = set()
-    for label, _ in plan.runs():
+    for label, run in plan.runs():
+        run.length = harness.length_policy.cut_length(run.length, harness.length_unit)
         if label in seen and validate_labels:
             raise ValueError(f"Duplicate physical label {label!r}")
         seen.add(label)

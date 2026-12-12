@@ -92,9 +92,8 @@ Keep installed N14EV constraints in [AGENTS.md](AGENTS.md) in force across every
 
 - [ ] **Label printing** — add printable layouts and label-stock configuration using the cut list's printable label field.
 
-- [ ] **Configurable length policies** — support bundle- or harness-level allowances such as service
-  loops, branch slack, minimum cut length, and unit conversion/rounding rules so displayed lengths
-  and BOM totals match real shop practices.
+- [x] Add harness-level cut allowances, unit conversion and rounding with separate routed dimensions.
+  See `test_length_policy.py`.
 
 ## Internal cleanup
 

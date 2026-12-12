@@ -4,6 +4,7 @@ from .components.switches import DPDT, DPST, SPDT, SPST
 from .disconnects import Disconnect, DisconnectPin
 from .fabrication import FabricationPlan, plan_fabrication
 from .harness import Harness, ResolvedGraph
+from .lengths import LengthPolicy
 from .model import (
     BusBar,
     CBBusBar,
@@ -62,6 +63,7 @@ __all__ = [
     "GPIO",
     "GroundSymbol",
     "Harness",
+    "LengthPolicy",
     "ResolvedGraph",
     "HSDB",
     "OffPageReference",
