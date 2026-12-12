@@ -254,6 +254,15 @@ class Sensor(Component):
 Port connections can use the same fluent modifiers as pin wires:
 `(device_a.J1.serial >> device_b.J1.serial).gauge(22).color("W").system("COM")`.
 
+A port builder's `.notes("...")` annotates its primary conductor. Pass `pin=` to target a connected
+pin at either end, or use `.notes_all()` to annotate every remaining conductor. Later notes replace earlier ones
+on the selected conductor.
+
+```python
+link = (device_a.J1.serial >> device_b.J1.serial).ground(False)
+link.notes_all("Serial data").notes("Transmit", pin=device_a.J1.serial.tx)
+```
+
 ### Switches (built-in)
 
 ```python

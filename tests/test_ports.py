@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import pytest
 
+from loome import Harness
 from loome.model import Component, Connector, GroundSymbol, Pin
 from loome.ports import ARINC429, GPIO, HSDB, RS232, DifferentialPair, Thermocouple
 
@@ -227,7 +228,7 @@ def test_port_builder_drain_modifiers_update_local_and_remote_shield_groups():
     assert b.J1.serial._sg.drain is remote_gnd
 
 
-def test_port_builder_notes_currently_annotates_only_primary_segment():
+def test_port_builder_notes_annotates_only_primary_segment():
     a = _SerialDevice("A")
     b = _SerialDevice("B")
 
@@ -236,3 +237,17 @@ def test_port_builder_notes_currently_annotates_only_primary_segment():
     assert a.J1.serial.rx._connections[0].notes == "Configured"
     assert a.J1.serial.tx._connections[0].notes == ""
     assert a.J1.serial.gnd._connections[0].notes == ""
+
+
+def test_port_notes_can_target_either_endpoint_and_exclude_removed_ground():
+    a, b = _SerialDevice("A"), _SerialDevice("B")
+    link = (a.J1.serial >> b.J1.serial).ground(False).notes_all("Shared")
+    link.notes("Transmit", pin=b.J1.serial.rx)
+    harness = Harness("Notes")
+    harness.autodetect(locals())
+    assert {seg.end_a.number: seg.notes for seg in harness.segments()} == {1: "Transmit", 2: "Shared"}
+    link.notes("Receive", pin=a.J1.serial.rx)
+    assert a.J1.serial.rx._connections[0].notes == "Receive"
+    for pin in (b.J1.serial.gnd, Pin(1)):
+        with pytest.raises(ValueError, match="one connected conductor"):
+            link.notes("not a match", pin=pin)

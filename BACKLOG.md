@@ -51,18 +51,13 @@ Keep installed N14EV constraints in [AGENTS.md](AGENTS.md) in force across every
 - [ ] **PDF export** — `cairosvg` converts SVG → PDF in one call; very low effort once SVG output
   is solid.
 
-- [ ] **`SDSECU` incomplete pin numbers** — `tach` and `fuel_flow` pins use placeholder numbers
-  `"TBD1"` / `"TBD2"`. Look up the actual SDS ECU wiring diagram and replace with real pin
-  identifiers.
+- [x] Retire the stale `SDSECU` placeholder task. `components/sds.py` now models the EM-6 and documents its source.
 
 - [ ] **`BusBar` schematic symbol** — `BusBar` currently renders as a small filled rectangle
   (`primitives.py`). Should instead draw a labeled horizontal bar with tap-point markers,
   matching its role as a shared power rail.
 
-- [ ] **`PortBuilder.notes()` semantics** — `PortBuilder.gauge()`, `.color()`, and `.system()`
-  now apply to every conductor created by a port connection, but `.notes()` still annotates
-  only the primary segment. Decide whether notes should apply to all conductors by default,
-  or add an explicit per-conductor note API.
+- [x] Preserve primary-conductor notes and add `notes(..., pin=...)` and `notes_all()`. See `test_ports.py`.
 
 ## Medium effort
 

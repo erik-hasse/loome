@@ -103,9 +103,23 @@ class PortBuilder:
             self._conn.remote_sg.drain = resolved
         return self
 
-    def notes(self, value: str) -> "PortBuilder":
-        if self._conn.primary_segment is not None:
-            self._conn.primary_segment.notes = value
+    def notes(self, value: str, *, pin: Pin | None = None) -> "PortBuilder":
+        """Annotate the primary conductor or the conductor touching a specific pin at either end."""
+        if pin is None:
+            segment = self._conn.primary_segment
+        else:
+            matches = [s for s in self._segments() if pin is s.end_a or pin is s.end_b]
+            if len(matches) != 1:
+                raise ValueError("The selected pin must identify exactly one connected conductor")
+            segment = matches[0]
+        if segment is not None:
+            segment.notes = value
+        return self
+
+    def notes_all(self, value: str) -> "PortBuilder":
+        """Annotate all conductors still present in the connection."""
+        for segment in self._segments():
+            segment.notes = value
         return self
 
 
