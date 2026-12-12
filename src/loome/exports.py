@@ -111,7 +111,7 @@ def render_cut_list(harness: Harness, format: Literal["csv", "json"] = "csv") ->
 
 def render_netlist(harness: Harness) -> str:
     plan = plan_fabrication(harness)
-    segments = plan.graph.segments
+    segments = plan.graph.electrical_segments()
     graph: dict[str, list[dict]] = {
         section: [] for section in ("components", "connectors", "pins", "terminals", "splices", "disconnects")
     }

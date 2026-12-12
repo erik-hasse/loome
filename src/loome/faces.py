@@ -72,7 +72,7 @@ def _disconnect_sheets(disc, plan):
             pin = pins[key]
             signal = pin.signal_name
             if pin._shield_group is not None:
-                signal = "Shield drain"
+                signal = binding.shield_signal
             elif not signal and pin._segment is not None:
                 segment = pin._segment
                 at_a = plan.run_id_at(segment, segment.end_a) == label

@@ -85,12 +85,25 @@ class ResolvedGraph:
     extra_endpoints: InitVar[Iterable[WireEndpoint]] = ()
     can_buses: InitVar[Iterable[CanBusLine]] = ()
     ambiguous_segments: tuple[WireSegment, ...] = ()
+    shield_returns: Mapping[int, WireSegment] = field(default_factory=dict, repr=False)
     _nets: NetIndex = field(init=False, repr=False, compare=False)
 
     def __post_init__(self, extra_endpoints: Iterable[WireEndpoint], can_buses: Iterable[CanBusLine]) -> None:
         ambiguous_ids = {id(segment) for segment in self.ambiguous_segments}
         segments = tuple(segment for segment in self.segments if id(segment) not in ambiguous_ids)
+        segments += tuple(self.shield_returns.values())
         object.__setattr__(self, "_nets", NetIndex(segments, self.pins, extra_endpoints, can_buses, self.instances))
+
+    def electrical_segments(self, endpoint: WireEndpoint | None = None) -> Iterable[WireSegment]:
+        """Substitute the actual shield return for its two drawing stubs."""
+        for segment in self.segments if endpoint is None else self.connections_for(endpoint):
+            if isinstance(segment.end_b, ShieldDrainTerminal) and segment.end_b.return_group:
+                if endpoint is not None and (link := self.shield_returns.get(id(segment.end_b.return_group))):
+                    yield link
+                continue
+            yield segment
+        if endpoint is None:
+            yield from self.shield_returns.values()
 
     def require_unambiguous(self) -> None:
         """Reject physical output when several instances could own one declared wire."""
@@ -106,6 +119,8 @@ class ResolvedGraph:
 
     def color_for(self, segment: WireSegment) -> str:
         """Infer wire color from active wiring only, respecting instance overrides."""
+        if segment.shield_group and self.shield_returns.get(id(segment.shield_group)) is segment:
+            return ""
         return segment._color_for(self.adjacency)
 
     def instances_for(self, endpoint: object) -> tuple[Pin, ...]:
@@ -626,6 +641,33 @@ class Harness:
                     instances[id(effective)].append(binding.pin)
                 connections.extend(inherited)
             resolved_pins.append(binding._replace(effective=effective))
+        # The two layout stubs are not separate wires. Only active cable groups
+        # with an explicit return join the two pins in the electrical graph.
+        returns = {}
+        for segment in segments:
+            sg = segment.shield_group
+            if not sg or not sg.return_path or id(sg) in returns or id(segment) in ambiguous_ids:
+                continue
+            for pin in (sg.drain, sg.drain_remote):
+                if len(instances[id(pin)]) != 1 or not any(
+                    isinstance(s.end_b, ShieldDrainTerminal) and s.end_b.return_group is sg for s in adjacency[id(pin)]
+                ):
+                    raise ValueError("Shield return requires two active, unambiguous drain pins")
+            drains = [p for d in self.disconnects for p in d._pins.values() if p._shield_group is sg]
+            if len(drains) > 1:
+                raise ValueError("A shield return cannot span multiple drain cavities")
+            returns[id(sg)] = WireSegment(
+                "",
+                "shield",
+                "",
+                sg.drain,
+                sg.drain_remote,
+                shielded=True,
+                shield_group=sg,
+                conductor_id="Shield return",
+                system=segment.system,
+                disconnect_pin=next(iter(drains), None),
+            )
         return ResolvedGraph(
             tuple(segments),
             tuple(resolved_pins),
@@ -634,6 +676,7 @@ class Harness:
             (*self.splice_nodes, *self.terminals),
             self.can_buses,
             ambiguous_segments=ambiguous,
+            shield_returns=MappingProxyType(returns),
         )
 
     def _pin_bindings(self):

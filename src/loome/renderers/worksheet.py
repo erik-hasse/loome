@@ -122,9 +122,7 @@ def _terminations(work):
             connectors.add(pin.disconnect)
             name = pin.disconnect + " · " + (pin.half or f"run side {work.plan.identities[key].side}")
             signal = (
-                "Shield drain"
-                if pin.conductor == "drain"
-                else pin.signal or signals.get((key, pin.disconnect, str(pin.pin))) or pin.conductor
+                pin.shield_signal or pin.signal or signals.get((key, pin.disconnect, str(pin.pin))) or pin.conductor
             )
             rows.append(
                 _row(

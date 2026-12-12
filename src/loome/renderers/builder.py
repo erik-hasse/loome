@@ -59,9 +59,11 @@ def _builder_entries(harness, *, legacy: bool = False) -> list[dict]:
             label = run.cable_id
         entry = by_id[identity.base_id]
         pinout = plan.disconnect_pins(current_label)
+        returns = plan.return_endpoints.get(current_label)
         entries.append(
             {
                 **({"disconnect_pins": pinout} if pinout and not legacy else {}),
+                **({"shield_return": list(returns)} if returns and not legacy else {}),
                 "run_key": entry.run_key + identity.suffix,
                 "id": entry.id,
                 "label": label,
@@ -93,7 +95,7 @@ def builder_legacy_progress(harness, entries: list[dict]) -> dict | None:
         return None
     # Older plans did not capture individual cable cavities. Recover other
     # runs but require reconfirmation of cable sides whose pinout is unknown.
-    previous = [{k: v for k, v in entry.items() if k != "disconnect_pins"} for entry in entries]
+    previous = [{k: v for k, v in entry.items() if k not in {"disconnect_pins", "shield_return"}} for entry in entries]
     positional = _builder_entries(harness, legacy=True) if assignment.plan._legacy_runs else previous
     if len({entry["label"] for entry in positional}) != len(positional):
         positional = previous
@@ -103,5 +105,9 @@ def builder_legacy_progress(harness, entries: list[dict]) -> dict | None:
         "plan": harness_builder_key(harness, assignment.entries, positional),
         "previous": harness_builder_key(harness, assignment.entries, previous),
         "keys": {old["run_key"]: current["run_key"] for old, current in zip(positional, entries, strict=True)},
-        "review": [e["run_key"] for e in entries if e.get("disconnect_pins") and e["kind"] != "segment"],
+        "review": [
+            e["run_key"]
+            for e in entries
+            if (e.get("disconnect_pins") or e.get("shield_return")) and e["kind"] != "segment"
+        ],
     }

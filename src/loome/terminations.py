@@ -63,7 +63,7 @@ def _termination_rows(harness: Harness, *, plan=None, owner=None):
         row = dict.fromkeys(_FIELDS)
         row.update(component=component.label, connector=connector, pin=pin.number, signal=pin.signal_name)
         segment_rows = []
-        for segment in plan.graph.connections_for(effective):
+        for segment in plan.graph.electrical_segments(effective):
             at_source = segment.end_a is effective
             remote = segment.end_b if at_source else segment.end_a
             data = dict(

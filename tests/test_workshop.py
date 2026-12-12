@@ -15,8 +15,11 @@ from loome import (
     load_spec,
     select_work,
 )
+from loome.exports import render_netlist
 from loome.labels import _batches, render_labels
 from loome.renderers.worksheet import render_worksheet
+from loome.revisions import render_diff
+from loome.terminations import render_terminations
 
 
 def test_selection_and_reversed_contact(repo_root):
@@ -142,3 +145,67 @@ def test_single_cable_fanout_preserves_individual_terminations():
     (cut,) = work.cuts.values()
     assert cut["conductors"] == 2 and cut["to"] == "Panel.Signal"
     assert {c.end for c in build_checks(work, isolation=False)} == {"Panel · pin 1", "Panel ground"}
+
+
+@pytest.mark.parametrize("variant", ["axis", "g3x"])
+def test_position_light_shields_are_returns_but_tail_is_a_screen(repo_root, variant):
+    spec = repo_root / f"examples/n14ev_{variant}/avionics_harness.py"
+    h = load_spec(spec)
+    assign_wire_ids(h, spec, persist=False, check=True)
+    work = select_work(h)
+    checks = build_checks(work, isolation=False)
+    returns = {c.runs[0]: c for c in checks if c.signal == "Shield return"}
+    assert len(returns) == 4
+    for base, side, controller_pin, root, cavity in [
+        ("LGHT22SH01", "Left", 2, "Left Wing Root", 10),
+        ("LGHT22SH02", "Right", 14, "Right Wing Root A", 12),
+    ]:
+        for suffix, expected in [
+            ("A", f"FlyLeds Essentials Controller · pin {controller_pin}"),
+            ("B", f"{side} Position & Strobe · pin P-"),
+        ]:
+            label = base + suffix
+            check = returns[label]
+            assert check.kind == "continuity"
+            assert check.start == expected
+            assert check.end == f"{root} · run side {suffix} · cavity {cavity}"
+            assert work.cuts[label]["conductors"] == 3
+            assert [c.kind for c in checks if label in c.runs] == ["continuity"] * 4
+            page = render_worksheet(select_work(h, runs=[label]))
+            assert "Shield return" in page and f"cavity {cavity}" in page
+            assert "Confirm bonding and floating ends" not in page
+    assert any(c.kind == "review" and "Tail +ve" in c.start and c.end == "Shield / drain" for c in checks)
+    terms = json.loads(render_terminations(h, "json"))["terminations"]
+    assert {r["wire_id"] for r in terms if r["gauge"] == "shield"} == returns.keys()
+    links = [s for s in json.loads(render_netlist(h))["segments"] if s["conductor_id"] == "Shield return"]
+    assert len(links) == 2
+    assert {key for link in links for key in link["runs"]} == returns.keys()
+
+
+def test_return_path_is_opt_in_and_preserves_cable_identity():
+    class Box(Component):
+        signal = Pin(1)
+        drain = Pin(2)
+
+    def model(functional):
+        a, b = Box("A"), Box("B")
+        with Shield(label="DATA", drain=a.drain, drain_remote=b.drain, return_path=functional):
+            a.signal >> b.signal
+        h = Harness("Return")
+        h.autodetect(locals())
+        work = select_work(h)
+        assert list(work.cuts) == ["DATA"] and work.cuts["DATA"]["conductors"] == 1
+        graph = work.plan.graph
+        assert bool(graph.path_between(a.drain, b.drain)) is functional
+        assert graph.path_between(a.signal, b.drain) is None
+        assert [c.kind for c in build_checks(work, isolation=False)] == [
+            "continuity",
+            "continuity" if functional else "review",
+        ]
+        return h
+
+    screen, functional = model(False), model(True)
+    change = json.loads(render_diff(screen, functional))["changed"]
+    assert change[0]["fields"]["shield_return"]["after"] == ["A[2]", "B[2]"]
+    with pytest.raises(ValueError, match="two distinct"):
+        Shield(drain=Box("Only").drain, return_path=True)

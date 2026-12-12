@@ -100,6 +100,10 @@ class CavityBinding:
     part_number: str = ""
     contact: str = ""
 
+    @property
+    def shield_signal(self) -> str:
+        return {"drain": "Shield drain", "shield_return": "Shield return"}.get(self.conductor, "")
+
 
 @dataclass(frozen=True)
 class CanEnd:
@@ -122,6 +126,7 @@ class FabricationPlan:
     cavities: dict[str, list[CavityBinding]] = field(default_factory=dict)
     can_ends: dict[int, list[CanEnd]] = field(default_factory=dict)
     routes: dict[str, Route] = field(default_factory=dict)
+    return_endpoints: dict[str, tuple[str, ...]] = field(default_factory=dict)
 
     def disconnect_pins(self, label: str) -> list[dict[str, str]]:
         """Stable physical pinout for revision comparison and builder progress."""
@@ -282,6 +287,7 @@ def plan_fabrication(
     identities = {}
     segment_labels = {}
     routes = {}
+    return_endpoints = {}
 
     def measure(label, start, end):
         route = resolve_route(harness, start, end)
@@ -389,6 +395,8 @@ def plan_fabrication(
             continue
         # A fan-out cable follows its first conductor to the breakout.
         buckets = [segs] if sg.single_cable else _bucket_by_instance_pair(segs)
+        if sg.return_path and len(buckets) != 1:
+            raise ValueError("A shield return requires one physical cable")
         rows_for_sg: list[CableRun] = []
         # The wire_id is assigned to the ShieldGroup (and its members) by
         # wire_ids.assign_wire_ids; fall back to the legacy synthetic id only
@@ -479,6 +487,20 @@ def plan_fabrication(
                         )
             shield_labels[id(sg)].update(labels)
             start_owner, end_owner = _cable_endpoint_owner(start), _cable_endpoint_owner(end)
+            if link := graph.shield_returns.get(id(sg)):
+                drain = link.disconnect_pin
+                if (len(labels) == 2) != bool(drain) or (drain and drain._disconnect is not pins[0]._disconnect):
+                    raise ValueError(f"Cable {cable_id!r} and its shield return must cross the same disconnect")
+                # Follow the physical side even if the first core was wired in reverse.
+                a, b = link.end_a, link.end_b
+                reverse_link = start_owner is not end_owner and _cable_endpoint_owner(a) is end_owner
+                link_labels = labels[::-1] if reverse_link else labels
+                segment_labels[id(link)] = link_labels
+                if drain:
+                    return_endpoints[link_labels[0]] = (endpoint_path(a),)
+                    return_endpoints[link_labels[1]] = (endpoint_path(b),)
+                else:
+                    return_endpoints[cable_id] = tuple(sorted((endpoint_path(a), endpoint_path(b))))
             for segment in bucket:
                 reversed_pair = start_owner is not end_owner and _cable_endpoint_owner(segment.end_a) is end_owner
                 segment_labels[id(segment)] = labels[::-1] if reversed_pair else labels
@@ -579,6 +601,12 @@ def plan_fabrication(
                     from_label = ", ".join(seen_from)
                     to_label = ", ".join(seen_to)
                     gauge = "drain"
+                    if link := graph.shield_returns.get(id(pin._shield_group)):
+                        ends = (link.end_a, link.end_b)
+                        if identities[segment_labels[id(link)][0]].side == "B":
+                            ends = ends[::-1]
+                        from_label, to_label = map(_endpoint_label, ends)
+                        conductor = "shield_return"
                 else:
                     from_label = "(shield foil)"
                     to_label = "(shield foil)"
@@ -644,6 +672,7 @@ def plan_fabrication(
         cavities=dict(cavities),
         can_ends=dict(can_ends),
         routes=routes,
+        return_endpoints=return_endpoints,
     )
     seen = set()
     for label, run in plan.runs():

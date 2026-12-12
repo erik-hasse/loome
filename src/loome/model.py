@@ -149,6 +149,8 @@ class ShieldDrainTerminal(Terminal):
     Keeps the drain pin visible in the layout without appearing as a normal wire end.
     """
 
+    return_group: ShieldGroup | None = field(default=None, repr=False, compare=False)
+
     def display_name(self) -> str:
         return ""
 
@@ -340,6 +342,7 @@ class ShieldGroup:
     cable_only: bool = False  # group pins for layout but skip oval/palette (twisted pairs, etc.)
     marked: bool = True
     single_cable: bool = False
+    return_path: bool = False
 
 
 _active_shield_stack: ContextVar[tuple[ShieldGroup, ...]] = ContextVar("shield_stack", default=())
@@ -432,7 +435,7 @@ def _attach_drain_pin(pin: "Pin", sg: "ShieldGroup") -> None:
 
     Also marks the pin with ``_drain_for`` so ordering and rendering can identify it.
     """
-    sdt = ShieldDrainTerminal(id=f"_sd_{next(_lgnd_counter)}")
+    sdt = ShieldDrainTerminal(id=f"_sd_{next(_lgnd_counter)}", return_group=sg if sg.return_path else None)
     seg = WireSegment(wire_id="", gauge="", color="", end_a=pin, end_b=sdt)
     pin._connections.append(seg)
     pin._drain_for = sg
@@ -460,9 +463,13 @@ class Shield:
         *,
         marked: bool = True,
         single_cable: bool = False,
+        return_path: bool = False,
     ) -> None:
+        if return_path and not (isinstance(drain, Pin) and isinstance(drain_remote, Pin) and drain is not drain_remote):
+            raise ValueError("A shield return requires two distinct drain pins")
         self._sg = ShieldGroup(
             single_cable=single_cable,
+            return_path=return_path,
             label=label,
             pins=[],
             marked=marked,

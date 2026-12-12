@@ -27,6 +27,7 @@ def _snapshot(harness: Harness) -> dict[str, dict]:
         run["fingerprint"] = fingerprints.get(base_id)
         run["endpoints"] = sorted((run.pop("from"), run.pop("to")))
         run["disconnect_pins"] = plan.disconnect_pins(run_id)
+        run["shield_return"] = plan.return_endpoints.get(run_id)
         runs[run_id] = run
     return runs
 

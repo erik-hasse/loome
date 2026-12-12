@@ -687,6 +687,20 @@ with Shield(drain=gnd, drain_remote=local) as oat_shield:
     sensor.J1.low.connect(ecu.J2.sense_low)
 ```
 
+A screening shield gets a manual bonding and floating-end check. When a shield
+intentionally carries a return current, use `return_path=True` with two distinct
+pins. This adds electrical continuity and termination records for the shield without
+adding a core, a cut or a label. A split cable gets a check on each side of the
+drain cavity. The [FlyLEDs Essentials manual, page 2](https://flyleds.com/wp-content/uploads/2024/10/Essentials-3-System-Installation-June24.pdf#page=2)
+describes the wing position-light return used on N14EV. The tail shield remains a screen.
+
+```python
+with Shield(drain=controller.left_shield, drain_remote=light.position_neg, return_path=True):
+    controller.left_strobe_neg >> light.strobe_neg
+    controller.left_strobe_pos >> light.strobe_pos
+    controller.left_position_pos >> light.position_pos
+```
+
 By default the fabrication plan separates conductors by component pair. For a single
 cable that fans out at the end, use `Shield(single_cable=True)`. Put the conductor that
 defines the common route first. Its endpoints determine the reported path and length.

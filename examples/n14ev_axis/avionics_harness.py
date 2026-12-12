@@ -267,7 +267,7 @@ with System("LGHT"):
 
     with flyleds_controller as c:
         (c.ground >> gnd).gauge(20)
-        with Shield(drain=c.left_shield, drain_remote=left_pos_strobe.position_neg):
+        with Shield(drain=c.left_shield, drain_remote=left_pos_strobe.position_neg, return_path=True):
             c.left_strobe_neg >> left_pos_strobe.strobe_neg
             c.left_strobe_pos >> left_pos_strobe.strobe_pos
             c.left_position_pos >> left_pos_strobe.position_pos
@@ -276,7 +276,7 @@ with System("LGHT"):
             c.tail_pos >> tail_light.power
             c.tail_neg >> tail_light.ground
 
-        with Shield(drain=c.right_shield, drain_remote=right_pos_strobe.position_neg):
+        with Shield(drain=c.right_shield, drain_remote=right_pos_strobe.position_neg, return_path=True):
             c.right_strobe_neg >> right_pos_strobe.strobe_neg
             c.right_strobe_pos >> right_pos_strobe.strobe_pos
             c.right_position_pos >> right_pos_strobe.position_pos

@@ -70,7 +70,7 @@ def build_checks(work: WorkSelection, *, isolation: bool = True) -> list[Check]:
             ports[key][name] = (net, set())
         ports[key][name][1].add(label)
 
-    for seg in graph.segments:
+    for seg in graph.electrical_segments():
         labels = plan.labels_for_segment(seg)
         a, b = pin_for(seg.end_a), pin_for(seg.end_b)
         for index, label in enumerate(labels):
@@ -110,14 +110,15 @@ def build_checks(work: WorkSelection, *, isolation: bool = True) -> list[Check]:
     checks = []
     for label, row in work.cuts.items():
         items = conductors[label]
-        if len(items) != row["conductors"]:
+        has_return = label in plan.return_endpoints
+        if len(items) != row["conductors"] + int(has_return):
             checks.append(Check("review", (label,), row["from"], row["to"], "Confirm conductor endpoints"))
         else:
             checks.extend(items)
         drains = [
             _cavity(c, plan.identities[label].side) for c in plan.cavities.get(label, ()) if c.conductor == "drain"
         ]
-        if drains or row["has_drain"]:
+        if not has_return and (drains or row["has_drain"]):
             checks.append(
                 Check(
                     "review",
