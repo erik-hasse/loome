@@ -4,6 +4,8 @@ Loome describes aircraft wiring harnesses in Python. Read [README.md](README.md)
 [BACKLOG.md](BACKLOG.md) for planned work and `uv run loome --help` for current commands.
 Use `examples/minimal.py` for a small spec and the N14EV examples for integration checks.
 
+For ongoing backlog work, resume from `BACKLOG.md` and update its checklist with completed work and remaining scope.
+
 ## Protect the installed N14EV wings
 
 Preserve wing endpoints, disconnect pin assignments, A/B orientation and installed markings in both
