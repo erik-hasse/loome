@@ -2,6 +2,8 @@
 
 A Python tool for describing and visualizing aircraft wiring harnesses. Write a spec file in plain Python, then render schematic SVGs, bundle layout diagrams, bills of materials, and fuse schedules from it.
 
+Open the [interactive architecture guide](docs/architecture.html) locally to explore the data flow, trace an installed wire, and find the source files and tests for each command.
+
 ## Installation
 
 ```

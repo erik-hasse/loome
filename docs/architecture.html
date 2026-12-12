@@ -1,0 +1,1724 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Loome · Architecture field guide</title>
+    <style>
+      :root {
+        --ink: #173832;
+        --muted: #546b65;
+        --paper: #f8f8f3;
+        --rule: #d5dfd7;
+        --green: #007959;
+        --mint: #a3edc1;
+        --mono: ui-monospace, SFMono-Regular, Consolas, monospace;
+        --serif: Georgia, "Times New Roman", serif;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--paper);
+        color: var(--ink);
+        font:
+          15px/1.5 -apple-system,
+          BlinkMacSystemFont,
+          "Segoe UI",
+          sans-serif;
+      }
+      a {
+        color: inherit;
+        text-underline-offset: 4px;
+      }
+      button,
+      input {
+        font: inherit;
+        color: inherit;
+      }
+      button {
+        background: none;
+        border: none;
+        cursor: pointer;
+      }
+      button:focus-visible,
+      a:focus-visible,
+      input:focus-visible {
+        outline: 3px solid #ea953c;
+        outline-offset: 4px;
+      }
+      svg {
+        vertical-align: middle;
+      }
+      h1,
+      h2,
+      h3,
+      p,
+      pre {
+        margin: 0;
+      }
+      h1,
+      h2 {
+        font-family: var(--serif);
+        font-weight: 400;
+        line-height: 1.1;
+        letter-spacing: -0.04em;
+      }
+      h1 {
+        font-size: clamp(38px, 4vw, 58px);
+      }
+      h2 {
+        font-size: 34px;
+      }
+      h3 {
+        font-size: 16px;
+      }
+      .wrap {
+        width: min(1376px, 92%);
+        margin: auto;
+      }
+      header {
+        border-bottom: 1px solid var(--rule);
+        background: #fffefa;
+      }
+      .bar,
+      .brand,
+      nav,
+      .intro,
+      .cap,
+      .row,
+      .pill,
+      .jump,
+      .foot,
+      .searchbar {
+        display: flex;
+        align-items: center;
+      }
+      .bar {
+        height: 76px;
+        gap: 5vw;
+      }
+      .brand {
+        gap: 11px;
+        font-size: 27px;
+        font-weight: 690;
+        letter-spacing: -1.3px;
+      }
+      .brand svg {
+        width: 46px;
+      }
+      nav {
+        align-self: stretch;
+        gap: 30px;
+      }
+      nav a {
+        text-decoration: none;
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        font-size: 14px;
+        font-weight: 550;
+        color: var(--muted);
+        border-bottom: 3px solid transparent;
+        padding: 3px 2px 0;
+      }
+      nav a[aria-current] {
+        color: var(--green);
+        border-color: var(--green);
+      }
+      nav svg,
+      .pill svg,
+      .jump svg,
+      .row svg {
+        width: 18px;
+        height: 18px;
+      }
+      .version,
+      .eyebrow,
+      small,
+      code,
+      pre,
+      .file,
+      .tag {
+        font-family: var(--mono);
+      }
+      .version {
+        margin-left: auto;
+        color: var(--muted);
+        font-size: 12px;
+        display: flex;
+        align-items: center;
+        gap: 9px;
+      }
+      .version svg {
+        width: 19px;
+        height: 19px;
+      }
+      .intro,
+      .cap,
+      .foot,
+      .searchbar {
+        justify-content: space-between;
+        gap: 18px;
+      }
+      .intro {
+        padding: 36px 0 28px;
+      }
+      .intro p {
+        color: var(--muted);
+        margin-top: 10px;
+        font-size: 16px;
+      }
+      .eyebrow,
+      .tag {
+        font-size: 11px;
+        line-height: 1.3;
+        letter-spacing: 1.5px;
+        font-weight: 600;
+        text-transform: uppercase;
+      }
+      .eyebrow {
+        color: var(--green);
+        margin-bottom: 10px;
+      }
+      .pill,
+      .jump {
+        gap: 10px;
+        font-size: 14px;
+        font-weight: 550;
+        padding: 10px 16px;
+        border-radius: 9px;
+        border: 1px solid #c5d2cb;
+        background: white;
+        text-decoration: none;
+        white-space: nowrap;
+      }
+      .pill:hover,
+      .jump:hover {
+        background: #e5f7ea;
+      }
+      .jump {
+        background: var(--ink);
+        color: #fff;
+        border-color: var(--ink);
+        justify-content: space-between;
+      }
+      .jump:hover {
+        background: #245149;
+      }
+      .frame,
+      .sheet {
+        border: 1px solid #cddad1;
+        background: #fff;
+        border-radius: 17px;
+        overflow: hidden;
+        box-shadow: 0 4px 14px #233a3005;
+      }
+      .frame {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) clamp(320px, 29%, 410px);
+      }
+      .diagram {
+        position: relative;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        background:
+          radial-gradient(#cad8ce 0.85px, transparent 0.95px) 0 0/17px 17px,
+          #f2f6ef;
+      }
+      .cap {
+        padding: 17px 24px;
+        border-bottom: 1px solid var(--rule);
+        background: #fafcf8;
+        font-size: 13px;
+        color: var(--muted);
+      }
+      .cap strong {
+        color: var(--ink);
+        font-size: 13px;
+        display: flex;
+        align-items: center;
+        gap: 9px;
+      }
+      .cap svg {
+        width: 17px;
+        height: 17px;
+      }
+      .legend {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        font-size: 12px;
+      }
+      .legend i {
+        display: inline-block;
+        vertical-align: middle;
+        margin-right: 7px;
+        width: 21px;
+        border-top: 2px solid #728e83;
+      }
+      .legend i.dash {
+        border-top-style: dashed;
+      }
+      #stage {
+        position: relative;
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        grid-template-rows: repeat(4, minmax(82px, 1fr));
+        gap: 46px clamp(26px, 4.2vw, 76px);
+        padding: 35px clamp(20px, 2.8vw, 48px);
+        flex: 1;
+      }
+      #edges {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        pointer-events: none;
+      }
+      .node {
+        position: relative;
+        display: flex;
+        align-items: center;
+        text-align: left;
+        gap: 12px;
+        padding: 13px 14px;
+        color: var(--ink);
+        background: #fff;
+        border: 1px solid #bacdc1;
+        box-shadow: 0 3px 0 #23452d0b;
+        border-radius: 11px;
+        transition:
+          background 0.15s,
+          border-color 0.15s;
+      }
+      .node:hover {
+        border-color: var(--green);
+        background: #f3fff7;
+      }
+      .node[aria-pressed="true"] {
+        background: #d6f5e4;
+        border: 2px solid var(--green);
+        padding: 12px 13px;
+        box-shadow: 0 0 0 4px #00835615;
+      }
+      .node[aria-pressed="true"]:after {
+        content: "";
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: var(--green);
+        position: absolute;
+        right: 9px;
+        top: 9px;
+      }
+      .node strong {
+        display: block;
+        font-size: 15px;
+        letter-spacing: -0.3px;
+        line-height: 1.25;
+      }
+      .node small {
+        display: block;
+        color: #5e746d;
+        font-size: 11px;
+        margin-top: 5px;
+        line-height: 1.3;
+      }
+      .glyph {
+        display: grid;
+        place-items: center;
+        flex-shrink: 0;
+        width: 35px;
+        height: 35px;
+        border-radius: 9px;
+        background: #e6f4eb;
+        color: var(--green);
+      }
+      .glyph svg {
+        height: 22px;
+        width: 22px;
+      }
+      .node.store .glyph {
+        background: #fbedd7;
+        color: #a56014;
+      }
+      .node.out .glyph {
+        background: #e9eff8;
+        color: #415f98;
+      }
+      aside {
+        background: #113c34;
+        color: #f6fbf5;
+        padding: 29px 28px;
+        display: flex;
+        flex-direction: column;
+        gap: 19px;
+        min-width: 0;
+      }
+      aside .tag {
+        color: var(--mint);
+      }
+      aside .row {
+        justify-content: space-between;
+      }
+      .step {
+        display: flex;
+        gap: 7px;
+      }
+      .step button {
+        border: 1px solid #507269;
+        border-radius: 7px;
+        color: #d5e7df;
+        padding: 5px;
+        display: grid;
+        place-items: center;
+      }
+      .step button:hover {
+        background: #2e5e52;
+      }
+      aside p {
+        color: #d0e2db;
+        font-size: 14px;
+        line-height: 1.6;
+      }
+      aside h2 {
+        margin-bottom: 11px;
+        font-size: 34px;
+      }
+      aside code {
+        color: #c2f7d2;
+        font-size: 12px;
+        overflow-wrap: anywhere;
+      }
+      aside pre {
+        white-space: pre-wrap;
+        background: #0b3029;
+        padding: 14px;
+        border-radius: 9px;
+        border: 1px solid #376056;
+        line-height: 1.6;
+      }
+      aside .detail {
+        font-size: 13px;
+        border-left: 2px solid #7ec89c;
+        padding-left: 13px;
+      }
+      .sources {
+        margin-top: auto;
+      }
+      .sources .tag {
+        margin-bottom: 7px;
+      }
+      .file {
+        font-size: 12px;
+        display: flex;
+        justify-content: space-between;
+        gap: 5px;
+        align-items: center;
+        padding: 8px 0;
+        border-bottom: 1px solid #ffffff25;
+        text-decoration: none;
+        overflow-wrap: anywhere;
+      }
+      .file:hover {
+        text-decoration: underline;
+      }
+      .file svg {
+        width: 15px;
+        height: 15px;
+        flex-shrink: 0;
+      }
+      .foot {
+        font-size: 13px;
+        color: var(--muted);
+        padding: 22px 0 40px;
+      }
+      .foot a {
+        color: var(--green);
+        font-weight: 550;
+      }
+      .sheet {
+        padding: 30px;
+      }
+      .traceDiagram {
+        display: grid;
+        grid-template-columns: 1fr 1.2fr 1fr 1.2fr 1fr;
+        align-items: center;
+        padding: 34px 6px 32px;
+      }
+      .endpoint {
+        text-align: center;
+        line-height: 1.5;
+      }
+      .endpoint .glyph {
+        margin: 0 auto 11px;
+        width: 48px;
+        height: 48px;
+        border-radius: 14px;
+      }
+      .endpoint strong {
+        font-size: 17px;
+      }
+      .endpoint small,
+      .small {
+        display: block;
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .cable {
+        position: relative;
+        text-align: center;
+        font-size: 13px;
+        color: var(--green);
+        padding-bottom: 42px;
+      }
+      .cable:before {
+        content: "";
+        position: absolute;
+        top: 34px;
+        left: 0;
+        width: 100%;
+        height: 3px;
+        background: currentColor;
+      }
+      .cable:after {
+        content: "";
+        position: absolute;
+        top: 29px;
+        left: 0;
+        width: calc(100% - 12px);
+        height: 7px;
+        border-radius: 15px;
+        border: 3px solid currentColor;
+      }
+      .cable b {
+        font: 600 14px var(--mono);
+        background: #e3f5e8;
+        padding: 4px 8px;
+        border-radius: 5px;
+      }
+      .wing {
+        color: #345eab;
+      }
+      .wing b {
+        background: #e8f0ff;
+      }
+      .tracePanel {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 28px;
+        margin-top: 22px;
+      }
+      .tracePanel .sheet {
+        padding: 26px;
+      }
+      .tracePanel h2 {
+        font-size: 27px;
+        margin-bottom: 14px;
+      }
+      .tracePanel p {
+        color: var(--muted);
+        font-size: 14px;
+        margin: 9px 0;
+      }
+      .tracePanel code {
+        font-size: 13px;
+        color: var(--ink);
+      }
+      .snippet {
+        padding: 17px 18px;
+        background: #113c34;
+        border-radius: 10px;
+        color: #c6f6db;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        font-size: 13px;
+        line-height: 1.8;
+      }
+      .tracePanel a,
+      .guide a {
+        font: 12px var(--mono);
+        color: var(--green);
+        overflow-wrap: anywhere;
+      }
+      .tracePanel a {
+        display: inline-block;
+        margin-top: 10px;
+      }
+      .switch {
+        display: flex;
+        border-bottom: 1px solid var(--rule);
+        gap: 8px;
+      }
+      .switch button {
+        padding: 9px 13px;
+        font-size: 14px;
+        color: var(--muted);
+        border-bottom: 2px solid transparent;
+      }
+      .switch button[aria-pressed="true"] {
+        border-color: var(--green);
+        color: var(--green);
+        font-weight: 600;
+      }
+      #traceText {
+        padding: 18px 0 0;
+        display: flex;
+        align-items: center;
+        gap: 20px;
+      }
+      #traceText p {
+        flex: 1;
+        color: var(--muted);
+        font-size: 14px;
+      }
+      #traceText code {
+        background: #eff4ef;
+        padding: 8px 12px;
+        border-radius: 6px;
+        white-space: pre-wrap;
+        font-size: 13px;
+      }
+      .searchbar {
+        margin-bottom: 18px;
+      }
+      .searchbar input {
+        width: min(100%, 410px);
+        padding: 11px 14px;
+        background: white;
+        border: 1px solid #bacdc1;
+        border-radius: 9px;
+      }
+      .searchbar small {
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .guide {
+        padding: 0;
+      }
+      .gRow {
+        display: grid;
+        grid-template-columns: 1fr 1.7fr 1.3fr 1.1fr;
+        gap: 20px;
+        padding: 17px 24px;
+        border-bottom: 1px solid var(--rule);
+        align-items: center;
+      }
+      .gRow:last-child {
+        border-bottom: 0;
+      }
+      .gRow p {
+        font-size: 14px;
+        color: var(--muted);
+      }
+      .gRow code {
+        font-size: 14px;
+        font-weight: 650;
+      }
+      .gRow a {
+        display: block;
+        margin: 4px 0;
+      }
+      .gRow a:hover {
+        color: #003826;
+      }
+      .gHead {
+        background: #edf3ec;
+      }
+      .gRow:hover:not(.gHead) {
+        background: #f7fbf6;
+      }
+      .guideNote {
+        padding: 23px 0 0;
+        font-size: 14px;
+        color: var(--muted);
+      }
+      .guideNote code {
+        color: var(--ink);
+      }
+      [hidden] {
+        display: none !important;
+      }
+      #printNotes {
+        display: none;
+      }
+      @media screen and (max-width: 1200px) {
+        .node {
+          flex-direction: column;
+          align-items: flex-start;
+          gap: 7px;
+        }
+        .glyph {
+          width: 28px;
+          height: 28px;
+        }
+        .glyph svg {
+          width: 19px;
+          height: 19px;
+        }
+        #stage {
+          row-gap: 34px;
+          padding: 26px;
+        }
+        .frame {
+          grid-template-columns: 1fr 310px;
+        }
+        .node strong {
+          font-size: 14px;
+        }
+        .node small {
+          font-size: 10.5px;
+        }
+        aside {
+          padding: 24px;
+          gap: 16px;
+        }
+      }
+      @media screen and (max-width: 970px) {
+        .frame {
+          grid-template-columns: 1fr;
+        }
+        .node {
+          flex-direction: row;
+          align-items: center;
+          gap: 9px;
+        }
+        aside {
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          gap: 14px 24px;
+        }
+        aside .row {
+          grid-column: 1/-1;
+        }
+        aside .sources {
+          margin-top: 0;
+        }
+        .bar {
+          gap: 24px;
+        }
+        nav {
+          gap: 16px;
+        }
+        .version {
+          font-size: 11px;
+        }
+        .gRow {
+          grid-template-columns: 1fr 1.6fr 1.3fr 1.2fr;
+          padding: 15px;
+          gap: 12px;
+        }
+        .tracePanel {
+          gap: 14px;
+        }
+      }
+      @media screen and (max-width: 740px) {
+        .bar {
+          height: auto;
+          flex-wrap: wrap;
+          gap: 12px;
+          padding-top: 14px;
+        }
+        .brand {
+          font-size: 22px;
+        }
+        .brand svg {
+          width: 38px;
+        }
+        nav {
+          width: 100%;
+          order: 3;
+          justify-content: space-between;
+          gap: 3px;
+        }
+        nav a {
+          padding: 8px 0 12px;
+          font-size: 13px;
+          gap: 5px;
+        }
+        .intro {
+          padding: 26px 0 20px;
+          display: block;
+        }
+        .intro p {
+          font-size: 14px;
+        }
+        .intro .pill {
+          display: none;
+        }
+        .intro .jump {
+          display: inline-flex;
+          margin-top: 15px;
+        }
+        .cap {
+          padding: 12px 14px;
+        }
+        .legend {
+          gap: 10px;
+          font-size: 10px;
+        }
+        .legend i {
+          width: 13px;
+          margin-right: 4px;
+        }
+        #stage {
+          padding: 17px 10px;
+          gap: 28px 17px;
+          grid-template-rows: repeat(4, 1fr);
+        }
+        .node,
+        .node[aria-pressed="true"] {
+          flex-direction: column;
+          align-items: center;
+          justify-content: center;
+          text-align: center;
+          padding: 10px 3px;
+          gap: 6px;
+        }
+        .node strong {
+          font-size: 12px;
+          letter-spacing: -0.2px;
+        }
+        .node small {
+          display: none;
+        }
+        .node[aria-pressed="true"]:after {
+          right: 5px;
+          top: 5px;
+          width: 5px;
+          height: 5px;
+        }
+        aside {
+          display: flex;
+          padding: 21px;
+        }
+        aside h2 {
+          font-size: 28px;
+        }
+        .foot {
+          align-items: start;
+          flex-direction: column;
+          gap: 8px;
+        }
+        .tracePanel {
+          grid-template-columns: 1fr;
+        }
+        .sheet {
+          padding: 17px;
+        }
+        .traceDiagram {
+          grid-template-columns: 1fr;
+          gap: 10px;
+          padding: 15px 0 23px;
+        }
+        .cable {
+          padding: 16px 0;
+        }
+        .cable:before {
+          display: none;
+        }
+        .cable:after {
+          width: 2px;
+          height: 100%;
+          top: 0;
+          border-width: 0;
+          background: currentColor;
+          left: 50%;
+        }
+        .cable b {
+          position: relative;
+          z-index: 1;
+        }
+        .endpoint .glyph {
+          display: none;
+        }
+        .switch {
+          gap: 0;
+        }
+        .switch button {
+          font-size: 12px;
+          padding: 9px 8px;
+        }
+        #traceText {
+          flex-direction: column;
+          align-items: stretch;
+          gap: 10px;
+        }
+        .guide {
+          padding: 0;
+        }
+        .gHead {
+          display: none;
+        }
+        .gRow {
+          grid-template-columns: 1fr 1fr;
+          gap: 8px;
+        }
+        .gRow p,
+        .gRow code {
+          grid-column: 1/-1;
+        }
+        .searchbar small {
+          white-space: nowrap;
+        }
+        .tracePanel .sheet {
+          padding: 19px;
+        }
+      }
+      @media print {
+        body {
+          background: white;
+          font-size: 11pt;
+        }
+        .wrap {
+          width: 100%;
+        }
+        header,
+        aside,
+        .pill,
+        .jump,
+        .foot,
+        .searchbar,
+        .switch,
+        #traceText {
+          display: none !important;
+        }
+        main section[hidden],
+        #printNotes {
+          display: block !important;
+        }
+        .frame {
+          display: block;
+        }
+        .diagram {
+          background: white;
+        }
+        .node {
+          padding: 9px;
+          flex-direction: row;
+          gap: 6px;
+        }
+        .node small {
+          font-size: 9px;
+        }
+        #stage {
+          gap: 36px 40px;
+        }
+        section + section,
+        #printNotes {
+          break-before: page;
+        }
+        .intro {
+          padding: 10px 0 20px;
+        }
+        .intro h1 {
+          font-size: 32px;
+        }
+        .gRow {
+          padding: 9px 10px;
+        }
+        .gRow,
+        .sheet,
+        article {
+          break-inside: avoid;
+        }
+        #printNotes article {
+          margin-bottom: 14px;
+        }
+        #printNotes p {
+          font-size: 12px;
+        }
+        .tracePanel {
+          display: block;
+        }
+        .tracePanel .sheet {
+          margin: 16px 0;
+        }
+        .sheet {
+          box-shadow: none;
+        }
+        .snippet {
+          background: white;
+          color: #173832;
+        }
+        .gRow[hidden] {
+          display: grid !important;
+        }
+        .gRow a {
+          font-size: 10px;
+        }
+        .traceDiagram {
+          display: flex;
+          justify-content: space-between;
+          gap: 10px;
+        }
+        .cable {
+          flex: 1;
+        }
+        .endpoint .glyph {
+          display: none;
+        }
+      }
+      .snapshot {
+        display: flex;
+        gap: 14px;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        align-items: center;
+        padding: 21px 4px 0;
+        color: var(--muted);
+        font-size: 14px;
+      }
+      .snapshot b {
+        color: var(--ink);
+        font-size: 17px;
+        font-weight: 600;
+      }
+      .printOverview {
+        display: none;
+      }
+      @media screen and (max-width: 740px) {
+        .snapshot {
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          gap: 7px;
+        }
+        .snapshot .tag {
+          grid-column: 1/-1;
+        }
+      }
+      @media print {
+        @page {
+          size: A4;
+          margin: 13mm 10mm;
+        }
+        .printOverview {
+          display: block;
+          margin: 24px 0 0;
+        }
+        .printOverview p {
+          margin-top: 12px;
+        }
+        #printNotes {
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          gap: 14px 26px;
+        }
+        #printNotes article {
+          margin: 0;
+        }
+        #printNotes small {
+          font-size: 10px;
+          overflow-wrap: anywhere;
+        }
+        #stage {
+          padding: 24px 16px;
+          column-gap: 34px;
+        }
+        .node strong {
+          font-size: 13px;
+        }
+        .node small {
+          font-size: 9px;
+        }
+        .node .glyph {
+          width: 23px;
+          height: 23px;
+        }
+        .guide {
+          break-inside: auto;
+          overflow: visible;
+        }
+        .gRow {
+          padding: 6px 9px;
+          gap: 11px;
+          grid-template-columns: 1fr 1.65fr 1.35fr 1fr;
+        }
+        .gRow code,
+        .gRow p,
+        .guideNote {
+          font-size: 11px;
+        }
+        .gRow a {
+          margin: 1px 0;
+          font-size: 9px;
+        }
+        .gHead {
+          font-size: 9px;
+        }
+        .guideNote {
+          padding-top: 10px;
+        }
+      }
+      @media print {
+        #printNotes {
+          gap: 12px 20px;
+          line-height: 1.28;
+        }
+        #printNotes p {
+          font-size: 11px;
+        }
+        #printNotes h3 {
+          font-size: 14px;
+          margin-bottom: 3px;
+        }
+        #printNotes small {
+          font-size: 9px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="wrap bar">
+        <div class="brand">
+          <svg viewBox="0 0 52 38" fill="none" stroke-width="4.5" stroke-linecap="round">
+            <path stroke="#008761" d="M3 7h10c12 0 12 24 25 24h11" />
+            <path stroke="#173832" d="M3 19h46" />
+            <path stroke="#ca8839" d="M3 31h10C25 31 25 7 38 7h11" />
+            <path stroke="#008761" d="M17 8c4 2 6 7 9 12" /></svg
+          >Loome
+        </div>
+        <nav aria-label="Guide sections">
+          <a href="#map" data-icon="map">Architecture</a><a href="#trace" data-icon="route">Wire trace</a
+          ><a href="#guide" data-icon="code">Code guide</a>
+        </nav>
+        <div class="version" data-icon="commit">99414e9</div>
+      </div>
+    </header>
+    <main class="wrap">
+      <section id="map">
+        <div class="intro">
+          <div>
+            <div class="eyebrow">System overview</div>
+            <h1>How Loome works</h1>
+            <p>From a Python wiring spec to electrical connections, physical runs and drawings.</p>
+          </div>
+          <button class="pill" id="print" data-icon="print">Print guide</button>
+        </div>
+        <div class="frame">
+          <div class="diagram">
+            <div class="cap">
+              <strong data-icon="pointer">Select a block</strong>
+              <div class="legend">
+                <span><i></i>Data flow</span><span><i class="dash"></i>Saved state</span>
+              </div>
+            </div>
+            <div id="stage"><svg id="edges" aria-hidden="true"></svg></div>
+          </div>
+          <aside id="inspector" aria-label="Selected block"></aside>
+        </div>
+        <div class="printOverview">
+          <h2>Two views of a harness</h2>
+          <p>
+            The resolved graph answers which endpoints are connected. The fabrication plan answers what to
+            cut, mark and track. The schematic draws the resolved graph with the plan’s physical labels.
+          </p>
+          <p>
+            In the Axis example, 55 components and 302 electrical segments produce 216 physical runs,
+            including 150 wires and 66 cables. Several conductors can share one cable. A disconnect can split
+            one segment across two runs.
+          </p>
+        </div>
+        <div id="printNotes"></div>
+      </section>
+      <section id="trace" hidden>
+        <div class="intro">
+          <div>
+            <div class="eyebrow">N14EV Axis · Left wing</div>
+            <h1>One connection, two runs</h1>
+            <p>Follow the pitot signal from its declaration to the marking on the installed wing harness.</p>
+          </div>
+          <a class="jump" href="#guide">Find the code <span data-icon="right"></span></a>
+        </div>
+        <div class="sheet">
+          <div class="switch" id="modes">
+            <button data-mode="0">Electrical</button><button data-mode="1">Fabrication</button
+            ><button data-mode="2">Builder</button>
+          </div>
+          <div class="traceDiagram">
+            <div class="endpoint">
+              <span class="glyph" data-icon="chip"></span><strong>GEA 24B</strong><small>J244 · pin 43</small>
+            </div>
+            <div class="cable"><b>AD22W18A</b></div>
+            <div class="endpoint">
+              <span class="glyph" data-icon="plug"></span><strong>Left Wing Root</strong
+              ><small>Disconnect · pin 5</small>
+            </div>
+            <div class="cable wing"><b>AD22W18B</b></div>
+            <div class="endpoint">
+              <span class="glyph" data-icon="chip"></span><strong>GAP 26-20</strong
+              ><small>Signal · Blu</small>
+            </div>
+          </div>
+          <div id="traceText" aria-live="polite"></div>
+          <div class="printOverview">
+            The registry tracks AD22W18 as one electrical connection. Fabrication splits the two runs at pin
+            5. Each side has an independent builder key. Both lengths remain unknown in the Axis spec.
+          </div>
+        </div>
+        <div class="snapshot" aria-label="Axis example snapshot">
+          <span class="tag">Axis snapshot</span><span><b>55</b> components</span
+          ><span><b>302</b> segments</span><span><b>150</b> wire runs</span><span><b>66</b> cable runs</span>
+        </div>
+        <div class="tracePanel">
+          <div class="sheet">
+            <div class="eyebrow">01 / Declaration</div>
+            <h2>Where the split comes from</h2>
+            <pre class="snippet">gea24.J244.discrete_in_4 &gt;&gt; gap26.signal</pre>
+            <p>
+              The Axis spec declares the endpoints. A separate list places this pair fifth on the left wing
+              root. Resolution binds that slot to the existing segment.
+            </p>
+            <div id="traceSources"></div>
+          </div>
+          <div class="sheet">
+            <div class="eyebrow">02 / Installed constraints</div>
+            <h2>What must stay stable</h2>
+            <p>
+              The wing side is <code>AD22W18B</code>. The light grounds are <code>LGHT14B18</code> on the left
+              and <code>LGHT14B19</code> on the right. The OAT cable is unmarked. Its tracking ID
+              <code>AD22SH20</code> stays off the printed label.
+            </p>
+            <p>
+              The independent wing fixtures check endpoints, disconnect pins and orientation in both Axis and
+              G3X.
+            </p>
+            <div id="wingSource"></div>
+          </div>
+        </div>
+      </section>
+      <section id="guide" hidden>
+        <div class="intro">
+          <div>
+            <div class="eyebrow">Developer reference</div>
+            <h1>Where to make a change</h1>
+            <p>Start with the module that owns the rule, then check the outputs that depend on it.</p>
+          </div>
+          <button class="pill" data-icon="print" onclick="window.print()">Print guide</button>
+        </div>
+        <div class="searchbar">
+          <input
+            type="search"
+            id="filter"
+            placeholder="Search commands, modules or tests"
+            aria-label="Search code guide"
+          /><small id="count" aria-live="polite"></small>
+        </div>
+        <div class="sheet guide">
+          <div class="gRow gHead tag">
+            <span>Area</span><span>Responsibility</span><span>Source</span><span>Tests</span>
+          </div>
+          <div id="rows"></div>
+        </div>
+        <p class="guideNote">
+          After editing a spec, resolve it and assign IDs again. For either N14EV variant, run
+          <code>uv run loome validate &lt;spec.py&gt; --check-wire-ids</code> and
+          <code>uv run pytest tests/test_as_built.py</code>. Add <code>--include-acknowledged</code> to audit
+          the known CAN routing gaps.
+        </p>
+      </section>
+      <footer class="foot">
+        <span id="caption"></span><a id="next" href="#trace">Trace an installed wire →</a>
+      </footer>
+    </main>
+    <script>
+      const $ = (s) => document.querySelector(s);
+      const paths = {
+        map: "M9 3h6v5H9zM3 16h6v5H3zM15 16h6v5h-6zM12 8v4m-6 4v-4h12v4",
+        route: "M5 4a2 2 0 1 0 .01 0M19 16a2 2 0 1 0 .01 0M7 6h9a3 3 0 0 1 0 6H8a3 3 0 1 0 0 6h9",
+        code: "M8 6l-6 6 6 6m8-12 6 6-6 6M14 3l-4 18",
+        commit: "M2 12h5m10 0h5M12 7a5 5 0 1 0 .01 0",
+        print: "M6 9V3h12v6M6 17H3V9h18v8h-3M6 14h12v7H6zM17 11.5h1",
+        pointer: "M5 3l14 9-6 1 4 6-3 2-4-6-4 4z",
+        chip: "M5 5h14v14H5zM9 9h6v6H9zM9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3",
+        graph: "M12 2a3 3 0 1 0 .01 0M5 15a3 3 0 1 0 .01 0M19 15a3 3 0 1 0 .01 0M10 8l-4 7m8-7 4 7M8 18h8",
+        db: "M3 6a9 3.5 0 1 0 18 0 9 3.5 0 1 0-18 0v12a9 3.5 0 0 0 18 0V6M3 12a9 3.5 0 0 0 18 0",
+        check: "M12 2L4 5v6q0 7 8 11 8-4 8-11V5zM8 12l3 3 5-6",
+        tag: "M3 3h9l10 10-9 9L3 12zM8 7a1.25 1.25 0 1 0 .01 0",
+        layout: "M3 4h18v16H3zM3 10h18M10 10v10",
+        file: "M5 3h9l5 5v13H5zM14 3v6h5M8 13h8m-8 4h6",
+        plan: "M7 4H4v17h16V4h-3M8 2h8v5H8zM8 11h8m-8 4h8m-8 3h4",
+        draw: "M4 4h16v16H4zM8 16l4-9 4 9M9 14h6",
+        plug: "M8 3v5m8-5v5M5 8h14v3a7 7 0 0 1-14 0zM12 18v4",
+        build: "M3 5h18v13H3zM9 21h6m-3-3v3M8 11l3 3 5-5",
+        left: "M19 12H5m6-6-6 6 6 6",
+        right: "M5 12h14m-6-6 6 6-6 6",
+        link: "M6 18 18 6M7 6h11v11",
+      };
+      const icon = (k) =>
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' +
+        paths[k] +
+        '"/></svg>';
+      document
+        .querySelectorAll("[data-icon]")
+        .forEach((el) => el.insertAdjacentHTML("afterbegin", icon(el.dataset.icon)));
+      const blocks = [
+        [
+          "Python spec",
+          "load_spec()",
+          "code",
+          "Input",
+          "The CLI loads a trusted Python file. Component classes declare pins and ports. Instances and connection statements describe this aircraft.",
+          "h = load_spec(path)",
+          "The spec must define a module-level harness. The loader scopes local imports, but the spec runs with Python’s full privileges.",
+          ["spec.py", "model.py", "ports.py"],
+        ],
+        [
+          "Harness",
+          "autodetect()",
+          "chip",
+          "Domain model",
+          "The harness collects devices, splices, terminals, shields, buses and disconnects. Autodetection follows connections to find unnamed objects.",
+          "h.autodetect(namespace)",
+          "Loading a spec already performs this step. Instance wiring takes precedence over class defaults.",
+          ["harness.py", "_internal/port_binding.py", "disconnects.py"],
+        ],
+        [
+          "Physical routes",
+          "Bundle · CanBusLine",
+          "route",
+          "Domain model",
+          "Breakouts form a routing tree. Attachments supply leg lengths, and the ordered devices on each CAN line define adjacent pairs.",
+          "h.resolved_length(segment)",
+          "Autodetection freezes bundles. A missing route stays unknown. Zero means a known length of zero.",
+          ["bundles.py", "buses.py", "lengths.py"],
+        ],
+        [
+          "Checks & loads",
+          "validate()",
+          "check",
+          "Graph consumers",
+          "Validation checks pin ownership, CAN topology and protection boundaries. A separate fuse schedule traces protected loads through the same connectivity.",
+          "issues = validate(h)",
+          "Connect an upstream rail to device.supply. The device itself is the protected output. This keeps other branches off the load list.",
+          ["validation.py", "protection.py", "_internal/source.py"],
+        ],
+        [
+          "Resolved graph",
+          "ResolvedGraph",
+          "graph",
+          "Electrical model",
+          "This is the shared view of what connects to what. Resolution applies instance overrides, expands unambiguous class wiring and binds pending disconnects.",
+          "graph = h.resolve()\ngraph.net_members(pin)\ngraph.path_between(a, b)",
+          "A disconnect keeps the electrical path continuous. The fabrication plan splits the wire into physical runs. Rebuild the graph after editing the spec.",
+          ["harness.py", "_internal/class_wiring.py", "_internal/nets.py"],
+        ],
+        [
+          "Layout",
+          "geometry · ordering",
+          "layout",
+          "Drawing pipeline",
+          "The layout engines position schematic pin rows and physical bundle trees. They use effective connections to keep overridden wires out of the drawing.",
+          "drawing = layout(h)",
+          "Shield grouping, connector order and jumper placement belong here. Stable endpoint identities keep branches in a repeatable order.",
+          ["layout/engine.py", "layout/ordering.py", "layout/bundle_layout.py"],
+        ],
+        [
+          "ID registry",
+          "*.wires.yaml",
+          "db",
+          "Saved state",
+          "A sidecar maps fingerprints to wire and cable IDs. It also reserves orphaned IDs, so removing a connection does not free its old marking for reuse.",
+          "loome bom spec.py --check-wire-ids",
+          "CLI commands preview changes by default. Use --write-wire-ids to persist. The Python API writes by default when given a path.",
+          ["wire_ids.py", "_internal/commands.py"],
+        ],
+        [
+          "Wire identities",
+          "assign_wire_ids()",
+          "tag",
+          "Identity",
+          "Assignment matches endpoint fingerprints to the registry. Stable component IDs survive display renames. Conductor IDs distinguish parallel wires.",
+          "a = assign_wire_ids(\n    h, path, persist=False\n)",
+          "Assignment builds and checks the fabrication plan before publishing IDs. Ambiguous ownership and duplicate labels stop the operation.",
+          ["wire_ids.py", "_internal/endpoints.py", "_internal/shields.py"],
+        ],
+        [
+          "SVG drawings",
+          "schematic · bundle",
+          "draw",
+          "Drawing pipeline",
+          "The renderer combines geometry with the assigned plan’s physical labels and the harness’s routed dimensions. It can draw the whole harness or individual components.",
+          "loome render spec.py -o out.svg",
+          "Schematic lengths describe the route. Cut allowances belong to fabrication. Reports never need to parse an SVG.",
+          ["renderers/svg.py", "renderers/shield_planning.py", "renderers/bundle.py"],
+        ],
+        [
+          "Reports",
+          "BOM · CSV · JSON",
+          "file",
+          "Outputs",
+          "Inventory, cut lists, terminations and revision comparisons share the physical plan. The JSON netlist also links each electrical segment to its runs.",
+          "loome netlist spec.py",
+          "Fuse schedules use protected connectivity directly. Keep shared calculations out of format-specific exporters.",
+          ["bom.py", "exports.py", "terminations.py", "revisions.py"],
+        ],
+        [
+          "Fabrication plan",
+          "FabricationPlan",
+          "plan",
+          "Physical model",
+          "The plan groups shield conductors, creates a cable per adjacent CAN pair and splits runs at disconnects. Local jumpers and layout stubs stay out of the cut list.",
+          "plan = a.plan\nplan.labels_for_segment(segment)",
+          "A tracking ID may have no printable label. LengthPolicy applies allowances per cut and preserves unknown lengths.",
+          ["fabrication.py", "lengths.py", "_internal/can_disconnects.py"],
+        ],
+        [
+          "Builder",
+          "HTML · progress",
+          "build",
+          "Interactive output",
+          "The builder combines the drawing with a searchable checklist. Each physical run has its own key, including each side of a split wire.",
+          "loome render spec.py --builder",
+          "Progress lives in browser storage or exported JSON, separate from the registry. Imports check the plan and the run keys.",
+          ["renderers/builder.py", "_internal/cli_builder.py", "renderers/assets/builder.js"],
+        ],
+      ];
+      const edges = [
+        [0, 1],
+        [2, 1],
+        [1, 4],
+        [4, 3],
+        [4, 5],
+        [4, 7],
+        [6, 7, 1],
+        [7, 8],
+        [5, 8],
+        [7, 10],
+        [10, 9],
+        [10, 11],
+        [8, 11],
+      ];
+      const order = [0, 1, 2, 4, 3, 7, 6, 10, 9, 5, 8, 11];
+      let selected = 4;
+      function link(path, label, cls = "") {
+        const relative = path.startsWith("/") ? path.slice(1) : "src/loome/" + path;
+        return (
+          '<a class="' +
+          cls +
+          '" href="../' +
+          relative +
+          '" target="_blank" rel="noopener">' +
+          (label || path) +
+          (cls ? icon("link") : "") +
+          "</a>"
+        );
+      }
+      const stage = $("#stage");
+      blocks.forEach(([name, sub, symbol, category, body, example, note, files], i) => {
+        const el = document.createElement("button");
+        el.className = "node " + (i === 6 ? "store" : [3, 5, 8, 9, 11].includes(i) ? "out" : "");
+        el.innerHTML =
+          '<span class="glyph">' +
+          icon(symbol) +
+          "</span><span><strong>" +
+          name +
+          "</strong><small>" +
+          sub +
+          "</small></span>";
+        el.onclick = () => select(i, true);
+        stage.append(el);
+        $("#printNotes").insertAdjacentHTML(
+          "beforeend",
+          "<article><h3>" +
+            name +
+            "</h3><p>" +
+            body +
+            " " +
+            note +
+            "</p><small>" +
+            files.join(" · ") +
+            "</small></article>",
+        );
+      });
+      const nodes = [...document.querySelectorAll(".node")];
+      function draw() {
+        if (!stage.offsetWidth) return;
+        let markup =
+          "<defs>" +
+          ["#789588", "#00835f", "#bd802f"]
+            .map(
+              (c, i) =>
+                '<marker id="arr' +
+                i +
+                '" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto-start-reverse" viewBox="0 0 6 6"><path d="M0 0 6 3 0 6 1.3 3Z" fill="' +
+                c +
+                '"/></marker>',
+            )
+            .join("") +
+          "</defs>";
+        edges.forEach(([a, b, saved]) => {
+          const A = nodes[a],
+            B = nodes[b],
+            hot = a === selected || b === selected;
+          const dx = Math.sign(B.offsetLeft - A.offsetLeft),
+            dy = Math.sign(B.offsetTop - A.offsetTop);
+          const x = A.offsetLeft + (A.offsetWidth * (1 + dx)) / 2 + dx * 2,
+            y = A.offsetTop + (A.offsetHeight * (1 + dy)) / 2 + dy * 2;
+          const X = B.offsetLeft + (B.offsetWidth * (1 - dx)) / 2 - dx * 3,
+            Y = B.offsetTop + (B.offsetHeight * (1 - dy)) / 2 - dy * 3;
+          let color = saved ? 2 : hot ? 1 : 0;
+          markup +=
+            '<path d="M' +
+            x +
+            " " +
+            y +
+            " L" +
+            X +
+            " " +
+            Y +
+            '" fill="none" stroke="' +
+            ["#789588", "#00835f", "#bd802f"][color] +
+            '" stroke-width="' +
+            (hot ? 2.2 : 1.6) +
+            '" ' +
+            (saved ? 'stroke-dasharray="4 4" marker-start="url(#arr2)"' : "") +
+            ' marker-end="url(#arr' +
+            color +
+            ')"/>';
+        });
+        $("#edges").innerHTML = markup;
+      }
+      function select(i, scroll = false) {
+        selected = i;
+        nodes.forEach((n, k) => n.setAttribute("aria-pressed", k === i));
+        const [name, sub, symbol, category, body, example, note, files] = blocks[i];
+        const inspector = $("#inspector");
+        inspector.innerHTML =
+          '<div class="row"><span class="tag">' +
+          category +
+          '</span><div class="step"><button aria-label="Previous block">' +
+          icon("left") +
+          '</button><button aria-label="Next block">' +
+          icon("right") +
+          '</button></div></div><div aria-live="polite"><h2>' +
+          name +
+          "</h2><p>" +
+          body +
+          "</p></div><pre><code>" +
+          example +
+          '</code></pre><p class="detail">' +
+          note +
+          '</p><div class="sources"><div class="tag">Source files</div>' +
+          files.map((f) => link(f, null, "file")).join("") +
+          "</div>";
+        inspector.querySelectorAll("button").forEach(
+          (b, k) =>
+            (b.onclick = () => {
+              select(order[(order.indexOf(i) + (k ? 1 : -1) + order.length) % order.length]);
+              inspector.querySelectorAll("button")[k].focus({ preventScroll: true });
+            }),
+        );
+        draw();
+        if (scroll && innerWidth <= 970) inspector.scrollIntoView({ block: "nearest" });
+      }
+      const trace = [
+        [
+          "AD22W18",
+          "AD22W18",
+          "The spec creates one 22-gauge white signal wire. The resolved graph keeps the endpoints connected through pin 5. The registry matches their fingerprint to one base ID.",
+          'wire_id = "AD22W18"',
+        ],
+        [
+          "AD22W18A",
+          "AD22W18B",
+          "Fabrication splits the segment at the wing root. Side A runs from the engine indication unit to the disconnect. Side B continues into the wing. Both routed lengths are unknown in this spec.",
+          'runs = ["AD22W18A",\n        "AD22W18B"]',
+        ],
+        [
+          "A · panel",
+          "B · wing",
+          "The builder tracks the two pieces independently. The suffix on each run key keeps completing the panel side from marking the wing side complete. These keys come from the Axis builder export.",
+          "68968adab7af93bd-a\n68968adab7af93bd-b",
+        ],
+      ];
+      function mode(i) {
+        const t = trace[i];
+        document.querySelectorAll(".cable b").forEach((b, k) => (b.textContent = t[k]));
+        document.querySelectorAll("#modes button").forEach((b, k) => b.setAttribute("aria-pressed", k === i));
+        $("#traceText").innerHTML = "<p>" + t[2] + "</p><code>" + t[3] + "</code>";
+      }
+      document.querySelectorAll("#modes button").forEach((b, i) => (b.onclick = () => mode(i)));
+      $("#traceSources").innerHTML =
+        link("/examples/n14ev_axis/avionics_harness.py", "avionics_harness.py · line 97") +
+        "<br>" +
+        link("/examples/n14ev_axis/disconnects.py", "disconnects.py · lines 64–80");
+      $("#wingSource").innerHTML =
+        link("/tests/test_as_built.py", "tests/test_as_built.py") +
+        " · " +
+        link("/tests/fixtures/n14ev_axis_wings.json", "Axis fixture");
+      const guide = [
+        [
+          "Spec loading",
+          "Load trusted specs and isolate sibling imports.",
+          "spec.py _internal/source.py",
+          "spec cli",
+        ],
+        [
+          "Pins & ports",
+          "Declare components and bind instance pins, ports and conductors.",
+          "model.py ports.py _internal/port_binding.py",
+          "ports stable_conductors",
+        ],
+        [
+          "Connectivity",
+          "Resolve overrides and query paths. Reject ambiguous physical ownership.",
+          "harness.py _internal/nets.py _internal/class_wiring.py",
+          "net_queries graph_outputs",
+        ],
+        [
+          "Routing",
+          "Model bundle legs, disconnect slots, CAN pairs and drains.",
+          "bundles.py buses.py disconnects.py",
+          "can_disconnect_hops disconnects",
+        ],
+        [
+          "Identity",
+          "Match fingerprints, preserve orphaned IDs and check registries.",
+          "wire_ids.py _internal/endpoints.py",
+          "identity_safety as_built",
+        ],
+        [
+          "Fabrication",
+          "Group cables, select split sides and apply per-cut allowances.",
+          "fabrication.py lengths.py",
+          "length_policy shield_buckets",
+        ],
+        [
+          "validate",
+          "Report topology, protection and identity issues with source locations when available.",
+          "validation.py _internal/commands.py",
+          "semantic_validation cli",
+        ],
+        [
+          "fuses",
+          "Trace loads on the protected side of a fuse or breaker.",
+          "protection.py bom.py",
+          "protection",
+        ],
+        ["bom", "Collect wire and cable inventory and aggregate lengths.", "bom.py exports.py", "bom"],
+        [
+          "cut-list",
+          "Emit one row per physical cut with a separate printable marking.",
+          "exports.py fabrication.py",
+          "exports",
+        ],
+        [
+          "netlist",
+          "Link endpoints, electrical segments, disconnects and runs in versioned JSON.",
+          "exports.py",
+          "exports graph_outputs",
+        ],
+        [
+          "terminations",
+          "Map pin rows to destinations, cables and disconnect sides.",
+          "terminations.py",
+          "terminations",
+        ],
+        ["diff", "Compare physical runs across two loaded specs.", "revisions.py", "revisions"],
+        [
+          "render",
+          "Order pin rows, plan shields and draw schematic SVGs.",
+          "layout/engine.py layout/ordering.py renderers/shield_planning.py renderers/svg.py",
+          "layout_ordering schematic_golden",
+        ],
+        [
+          "render --builder",
+          "Build the checklist, map clicks and persist progress separately.",
+          "renderers/builder.py _internal/cli_builder.py renderers/assets/builder.js",
+          "builder_legacy_progress cli",
+        ],
+        [
+          "bundle",
+          "Position breakout trees and draw attachment schedules.",
+          "layout/bundle_layout.py renderers/bundle.py",
+          "bundles graph_outputs",
+        ],
+        [
+          "CLI dispatch",
+          "Parse arguments, check output paths and write registries after successful output.",
+          "cli.py _internal/commands.py",
+          "cli",
+        ],
+      ];
+      guide.forEach(([area, desc, files, tests]) => {
+        const row = document.createElement("div");
+        row.className = "gRow";
+        row.innerHTML =
+          "<code>" +
+          area +
+          "</code><p>" +
+          desc +
+          "</p><div>" +
+          files
+            .split(" ")
+            .map((f) => link(f))
+            .join("") +
+          "</div><div>" +
+          tests
+            .split(" ")
+            .map((t) => link("/tests/test_" + t + ".py", "test_" + t + ".py"))
+            .join("") +
+          "</div>";
+        $("#rows").append(row);
+      });
+      function filter() {
+        const q = $("#filter").value.trim().toLowerCase();
+        let n = 0;
+        document.querySelectorAll("#rows .gRow").forEach((row, i) => {
+          row.hidden =
+            !guide[i].join(" ").toLowerCase().includes(q) && !row.textContent.toLowerCase().includes(q);
+          if (!row.hidden) n++;
+        });
+        $("#count").textContent = n + " of " + guide.length + " areas";
+      }
+      $("#filter").oninput = filter;
+      $("#print").onclick = () => window.print();
+      const captions = {
+        map: "Arrows show how data moves through Loome. Each command uses the parts it needs.",
+        trace: "Snapshot from the Axis spec and its checked wire registry at 99414e9.",
+        guide: "File links open the local source tree when this guide is in the docs directory.",
+      };
+      function page() {
+        const name = ["trace", "guide"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "map";
+        document.querySelectorAll("main section").forEach((s) => (s.hidden = s.id !== name));
+        document.querySelectorAll("nav a").forEach((a) => {
+          if (a.hash === "#" + name) a.setAttribute("aria-current", "page");
+          else a.removeAttribute("aria-current");
+        });
+        $("#caption").textContent = captions[name];
+        const next = $("#next");
+        next.href = name === "map" ? "#trace" : name === "trace" ? "#guide" : "#map";
+        next.textContent =
+          name === "map"
+            ? "Trace an installed wire →"
+            : name === "trace"
+              ? "Browse the code guide →"
+              : "Back to the architecture →";
+        window.scrollTo(0, 0);
+        draw();
+      }
+      if ("scrollRestoration" in history) history.scrollRestoration = "manual";
+      window.addEventListener("hashchange", page);
+      let previousMode = 1;
+      window.addEventListener("beforeprint", () => {
+        previousMode = Number($("#modes [aria-pressed=true]").dataset.mode);
+        mode(1);
+        draw();
+      });
+      window.addEventListener("afterprint", () => {
+        mode(previousMode);
+        draw();
+      });
+      new ResizeObserver(draw).observe(stage);
+      select(4);
+      mode(1);
+      filter();
+      page();
+    </script>
+  </body>
+</html>
