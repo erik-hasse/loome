@@ -607,3 +607,22 @@ def test_routes_cli_filters_without_writing_ids(tmp_path):
     assert not spec.with_suffix(".wires.yaml").exists()
     invalid = _run_cli("routes", str(spec), "--run", "INVALID")
     assert invalid.returncode != 0 and "Unknown physical run" in invalid.stderr
+
+
+def test_routes_text_groups_tasks_and_traces_selected_runs(repo_root):
+    spec = str(repo_root / "examples" / "partial_routing.py")
+    overview = _run_cli("routes", spec)
+    assert overview.returncode == 0, overview.stderr
+    assert "Known lengths for 2 of 5 runs · 3 pending" in overview.stdout
+    assert overview.stdout.count("Measure from tip to Remote") == 1
+    assert "2 runs · FEEDB, DATAB" in overview.stdout
+    assert "24 in" in overview.stdout and "26 in" in overview.stdout
+    assert "--run FEEDB" in overview.stdout
+    trace = _run_cli("routes", spec, "--run", "SENSE")
+    assert trace.returncode == 0, trace.stderr
+    assert "unmeasured   fork → side" in trace.stdout
+    assert "FEEDB" not in trace.stdout
+    details = _run_cli("routes", spec, "--unresolved", "--details")
+    assert details.returncode == 0, details.stderr
+    assert details.stdout.count("in route order") == 3
+    assert "FEEDA" not in details.stdout

@@ -136,7 +136,7 @@ def _report(args: Namespace, harness: Harness) -> str:
         ]
         return renderer(build_fuse_schedule(harness), harness)
     if args.cmd == "routes":
-        return render_routes(harness, args.format, unresolved=args.unresolved, run_id=args.run)
+        return render_routes(harness, args.format, unresolved=args.unresolved, run_id=args.run, details=args.details)
     if args.cmd == "netlist":
         return render_netlist(harness)
     renderer = {"cut-list": render_cut_list, "terminations": render_terminations}[args.cmd]

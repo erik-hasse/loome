@@ -268,11 +268,19 @@ disconnect, a shielded pair and two missing measurements.
 ```bash
 loome routes examples/partial_routing.py
 loome routes examples/partial_routing.py --unresolved --format csv -o measurements.csv
-loome routes examples/partial_routing.py --run DATAA --format json
+loome routes examples/partial_routing.py --run SENSE
+loome routes examples/partial_routing.py --details
 ```
 
-The text report ranks shared tasks by the number of physical runs they affect. Each run shows
-its path in endpoint order, legs, routed length and cut length including allowances. The two
+The overview groups missing measurements and attachments by the runs they affect.
+In the demo, measuring from `tip` to `Remote` supplies the missing length for both `FEEDB`
+and `DATAB`. A separate table compares the routed distance with the cut length after
+allowances and rounding.
+
+Use `--run SENSE` to see the path step by step. The start and end legs connect the endpoints
+to the bundle. Trunk sections connect breakouts. The missing measurement is the section
+from `fork` to `side`. Use `--details` for all paths or `--unresolved --details` for pending paths.
+The two
 sides of a disconnect resolve independently. A cable counts once per side. Use its tracking ID
 with `--run`, even if the printable `label` is blank. For a cable the endpoint shown can be a
 representative conductor. See `terminations` for all pins.
@@ -280,7 +288,7 @@ representative conductor. See `terminations` for all pins.
 CSV and JSON distinguish `unattached` (both ends), `missing_from`, `missing_to`,
 `different_bundles`, `unmeasured` and `resolved`. A disconnect needs an attachment in the
 bundle of the device on that side. The summary counts all selected runs before `--unresolved`
-filters the rows. Unknown lengths appear as dashes in text, blank length cells in CSV and
+filters the rows. Missing measurements appear as `unmeasured` in traces, blank length cells in CSV and
 `null` in JSON. Section lengths follow the breakout sequence, with `?` for an unknown CSV section.
 
 ### Fabrication and comparison reports

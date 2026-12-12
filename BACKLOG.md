@@ -42,6 +42,10 @@ The phase sequence sets priorities. The effort groupings below are reference not
 - [x] Support partially measured trunk sections and endpoint legs. Test a resolved fuselage
   side with the wing side unknown, multi-conductor cables, CAN hops and shared branches.
   See `tests/test_routing.py` and `tests/test_cli.py`.
+- [x] Group next steps by affected run IDs and explain each leg and trunk measurement
+  with `routes --run` and `routes --details`. Keep CSV and JSON exports stable.
+- [ ] Follow up with an interactive HTML routing view. Select a missing measurement to
+  highlight affected paths and inspect the routed and cut lengths for a single run.
 - [ ] Show trunk occupancy, bundle diameter estimates with explicit inputs, passthroughs
   and dimensioned drawings. Count each cable once per traversed section.
 - [ ] Add mating halves and oriented connector-face views with unused cavities and contact data.

@@ -65,6 +65,7 @@ def main() -> None:
     routes.add_argument("-o", "--output")
     routes.add_argument("--format", choices=("text", "csv", "json"), default="text")
     routes.add_argument("--unresolved", action="store_true", help="List only runs without a routed length")
+    routes.add_argument("--details", action="store_true", help="Trace every selected path in the text report")
     routes.add_argument("--run", help="Inspect a physical run by tracking ID, including any side suffix")
     _add_wire_id_args(routes)
 

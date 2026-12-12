@@ -60,8 +60,19 @@ def test_partial_tree_only_requires_sections_on_traversed_path(tmp_path):
     assert result["summary"] == {"resolved": 1, "total": 3}
     assert {row["id"] for row in result["routes"]} == {"AC", "CB"}
     assert all(row["cut_length"] is None for row in result["routes"])
-    assert "2  Measure Main trunk fork ↔ root" in render_routes(h)
-    assert "2  Measure C leg in Main" in render_routes(h)
+    text = render_routes(h)
+    assert text.count("Measure between fork and root in bundle Main") == 1
+    assert text.count("Measure from root to C in bundle Main") == 1
+    assert text.count("2 runs · AC, CB") == 2
+    assert "A run can need more than one step." in text
+    assert "Measure Main trunk fork ↔ root" in result["routes"][0]["actions"]
+    assert "Measure C leg in Main" in result["routes"][0]["actions"]
+    trace = render_routes(h, run_id="AB")
+    assert "Routed length   8 in" in trace
+    assert "Cut length      205.2 mm" in trace
+    assert "Start leg" in trace and "0 in" in trace
+    assert "Known lengths" not in trace
+    assert "No unresolved runs" in render_routes(h, unresolved=True, run_id="AB")
     (row,) = csv.DictReader(io.StringIO(render_routes(h, "csv", run_id="AB")))
     assert float(row["routed_length"]) == 8 and row["length_unit"] == "in"
     assert float(row["cut_length"]) == 205.2 and row["cut_unit"] == "mm"

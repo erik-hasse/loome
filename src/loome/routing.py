@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import csv
 import io
-from collections import Counter
+from collections import defaultdict
 from dataclasses import asdict
+from textwrap import wrap
 from typing import TYPE_CHECKING
 
 from .exports import _render_json
@@ -16,27 +17,41 @@ if TYPE_CHECKING:
     from .harness import Harness
 
 
-def _actions(route: Route) -> list[str]:
+def _actions(route: Route, *, explain: bool = False) -> list[str]:
+    """Use the same missing dimensions for the CLI and the original export strings."""
     if route.status == "different_bundles":
         return [f"Check path between {route.from_bundle} and {route.to_bundle}"]
     actions = []
-    for name, bundle, leg in (
-        (route.from_target, route.from_bundle, route.from_leg),
-        (route.to_target, route.to_bundle, route.to_leg),
+    for name, bundle, leg, other, index in (
+        (route.from_target, route.from_bundle, route.from_leg, route.to_bundle, 0),
+        (route.to_target, route.to_bundle, route.to_leg, route.from_bundle, -1),
     ):
         if bundle is None:
-            actions.append(f"Attach {name}")
+            where = f" in {other}" if other else ""
+            actions.append(f"Attach {name} to a breakout{where}" if explain else f"Attach {name}")
         elif leg is None:
-            actions.append(f"Measure {name} leg in {bundle}")
+            if explain and route.breakouts:
+                actions.append(f"Measure from {route.breakouts[index]} to {name} in bundle {bundle}")
+            else:
+                actions.append(f"Measure {name} leg in {bundle}")
     for i, length in enumerate(route.sections):
         if length is None:
             a, b = sorted(route.breakouts[i : i + 2])
-            actions.append(f"Measure {route.from_bundle} trunk {a} ↔ {b}")
+            actions.append(
+                f"Measure between {a} and {b} in bundle {route.from_bundle}"
+                if explain
+                else f"Measure {route.from_bundle} trunk {a} ↔ {b}"
+            )
     return actions
 
 
 def render_routes(
-    harness: Harness, format: str = "text", *, unresolved: bool = False, run_id: str | None = None
+    harness: Harness,
+    format: str = "text",
+    *,
+    unresolved: bool = False,
+    run_id: str | None = None,
+    details: bool = False,
 ) -> str:
     """Report route geometry separately from the cut policy, using the assigned plan."""
     if harness._wire_id_assignment is None:
@@ -60,7 +75,7 @@ def render_routes(
                 "length_unit": harness.length_unit,
                 "cut_length": run.length,
                 "cut_unit": harness.cut_unit,
-                "actions": _actions(route),
+                "actions": _actions(route, explain=format == "text"),
             }
         )
     resolved = sum(row["status"] == "resolved" for row in rows)
@@ -106,26 +121,86 @@ def render_routes(
         return output.getvalue()
     if format != "text":
         raise ValueError(f"Unknown routes format {format!r}")
-    lines = [f"{harness.name} · {resolved}/{len(rows)} physical runs resolved"]
-    tasks = Counter(action for row in selected for action in set(row["actions"]))
-    repeated = sorted(
-        ((count, task) for task, count in tasks.items() if count > 1), key=lambda item: (-item[0], item[1])
-    )
-    if repeated:
-        lines.append("\nShared tasks by affected run count")
-        lines.extend(f"  {count:>3}  {task}" for count, task in repeated)
-    for row in selected:
-        marking = "" if row["label"] else " (unmarked)"
-        lines.append(f"\n{row['id']}{marking}  {row['from']} → {row['to']}")
-        if row["breakouts"]:
-            path = [row["breakouts"][0]]
-            for distance, point in zip(row["sections"], row["breakouts"][1:], strict=True):
-                path.extend([harness.format_length(distance), point])
-            lines.append(f"  {row['from_bundle']}  " + " → ".join(path))
-            legs = [harness.format_length(row[key]) for key in ("from_leg", "to_leg")]
-            lines.append(
-                f"  Legs {legs[0]} / {legs[1]}   Routed {harness.format_length(row['routed_length'])}"
-                f"   Cut {harness.format_length(row['cut_length'], unit=harness.cut_unit)}"
+    return _text_report(harness, selected, summary, run_id, details)
+
+
+def _run_name(row: dict) -> str:
+    return row["id"] if row["label"] else f"{row['id']} (unmarked)"
+
+
+def _trace(harness: Harness, row: dict) -> list[str]:
+    lines = [f"{_run_name(row)}   {row['from']} → {row['to']}"]
+    points = row["breakouts"]
+    if points:
+        lines.append(f"Bundle {row['from_bundle']} · in route order")
+        steps = [("Start leg", row["from"], points[0], row["from_leg"])]
+        steps.extend(("Trunk", a, b, n) for a, b, n in zip(points[:-1], points[1:], row["sections"], strict=True))
+        steps.append(("End leg", points[-1], row["to"], row["to_leg"]))
+        for part, start, end, length in steps:
+            dimension = "unmeasured" if length is None else harness.format_length(length)
+            lines.append(f"  {part:<10} {dimension:>10}   {start} → {end}")
+    if row["routed_length"] is None:
+        lines.append("\nRouted and cut lengths are pending.")
+        lines.extend(f"  • {task}" for task in dict.fromkeys(row["actions"]))
+    else:
+        lines.append(f"\nRouted length   {harness.format_length(row['routed_length'])}")
+        lines.append(
+            f"Cut length      {harness.format_length(row['cut_length'], unit=harness.cut_unit)}  (after cut policy)"
+        )
+    return lines
+
+
+def _text_report(harness: Harness, rows: list[dict], summary: dict, run_id: str | None, details: bool) -> str:
+    if run_id and rows:
+        return "\n".join(_trace(harness, rows[0])) + "\n"
+    total, resolved = summary["total"], summary["resolved"]
+    lines = [f"{harness.name} · Routing coverage"]
+    if not total:
+        return lines[0] + "\nNo physical runs in this harness.\n"
+    lines.append(f"Known lengths for {resolved} of {total} runs · {total - resolved} pending")
+    if not rows:
+        lines.append("No unresolved runs match the filter.")
+        return "\n".join(lines) + "\n"
+
+    if details:
+        for row in rows:
+            lines.extend(["", *_trace(harness, row)])
+        return "\n".join(lines) + "\n"
+
+    pending = [row for row in rows if row["routed_length"] is None]
+    measured = [row for row in rows if row["routed_length"] is not None]
+    if pending:
+        tasks = defaultdict(list)
+        for row in pending:
+            for task in dict.fromkeys(row["actions"]):
+                tasks[task].append(_run_name(row))
+        lines.append("\nWhat to do next")
+        if not harness.bundles:
+            lines.append("  Define a bundle and its breakouts first. Then attach the endpoints below.")
+        for task, affected in sorted(tasks.items(), key=lambda pair: -len(pair[1])):
+            count = len(affected)
+            noun = "run" if count == 1 else "runs"
+            lines.append(f"  {task}")
+            lines.extend(
+                wrap(
+                    ", ".join(affected),
+                    width=88,
+                    initial_indent=f"    {count} {noun} · ",
+                    subsequent_indent="      ",
+                    break_long_words=False,
+                    break_on_hyphens=False,
+                )
             )
-        lines.extend(f"  {task}" for task in row["actions"])
+        if sum(map(len, tasks.values())) > len(pending):
+            lines.append("  A run can need more than one step.")
+    if measured:
+        lines.append("\nKnown lengths · Cut includes any allowances and rounding")
+        width = max(6, *(len(_run_name(row)) for row in measured))
+        lines.append(f"  {'Run ID':<{width}}  {'Routed':>10}  {'Cut':>10}   From → To")
+        for row in measured:
+            route = harness.format_length(row["routed_length"])
+            cut = harness.format_length(row["cut_length"], unit=harness.cut_unit)
+            lines.append(f"  {_run_name(row):<{width}}  {route:>10}  {cut:>10}   {row['from']} → {row['to']}")
+    example = (pending or measured)[0]["id"]
+    lines.append(f"\nTrace a single run with --run {example} or show every path with --details.")
     return "\n".join(lines) + "\n"
