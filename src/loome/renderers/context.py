@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from .._internal.endpoints import active_connections, other_endpoint
+from .._internal.endpoints import ActiveIds, active_connections, other_endpoint
 from .._internal.shields import segment_shield_for_endpoint, segment_shield_groups
 from ..harness import Harness
 from ..layout.engine import LayoutResult, PinRowInfo
@@ -61,7 +61,7 @@ class RenderContext:
     pin_shield_palette: ShieldPalette
     shield_by_row_id: dict[int, ShieldGroup]
     shield_by_pin: dict[int, ShieldGroup]
-    active_ids: set[int] | None = None
+    active_ids: ActiveIds | None = None
 
     def shield_for_row(self, row: PinRowInfo) -> ShieldGroup | None:
         shield = self.shield_by_row_id.get(id(row))
@@ -132,7 +132,7 @@ def _build_row_shields(layout: LayoutResult) -> dict[int, ShieldGroup]:
     return by_row
 
 
-def _build_pin_shields(harness: Harness, rows: RowIndex, active_ids: set[int] | None) -> dict[int, ShieldGroup]:
+def _build_pin_shields(harness: Harness, rows: RowIndex, active_ids: ActiveIds | None) -> dict[int, ShieldGroup]:
     by_pin: dict[int, ShieldGroup] = {}
     for sg in harness.shield_groups:
         if sg.cable_only:
@@ -172,7 +172,7 @@ def _mark_splice_upstream_pins(
     splice: SpliceNode,
     shielded_seg: WireSegment,
     sg: ShieldGroup,
-    active_ids: set[int] | None,
+    active_ids: ActiveIds | None,
 ) -> None:
     for other_seg in active_connections(splice, active_ids):
         if other_seg is shielded_seg:

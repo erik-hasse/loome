@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from .._internal.endpoints import active_connections, other_endpoint
+from .._internal.endpoints import ActiveIds, ActiveWiring, active_connections, effective_pin, other_endpoint
 from .._internal.shields import segment_shield_for_endpoint
 from ..harness import Harness
 from ..model import Component, Connector, GroundSymbol, Pin, ShieldDrainTerminal, SpliceNode, WireSegment
@@ -71,11 +71,11 @@ class PinRowInfo:
     continuation_rows: list["PinRowInfo"] = field(default_factory=list)
     # Back-reference set on continuation rows pointing to their primary.
     primary_row: "PinRowInfo | None" = None
-    active_ids: set[int] | None = field(default=None, repr=False, compare=False)
+    active_ids: ActiveIds | None = field(default=None, repr=False, compare=False)
 
     @property
     def connections(self) -> list[WireSegment]:
-        return active_connections(_effective_pin(self.class_pin, self.pin), self.active_ids)
+        return active_connections(effective_pin(self.class_pin, self.pin, self.active_ids), self.active_ids)
 
 
 @dataclass
@@ -159,15 +159,10 @@ class LayoutResult:
     pin_name_w: float = PIN_NAME_W
     remote_box_w: float = REMOTE_BOX_W
     wire_area_w: float = WIRE_AREA_W
-    active_ids: set[int] | None = field(default=None, repr=False, compare=False)
+    active_ids: ActiveIds | None = field(default=None, repr=False, compare=False)
 
 
-def _effective_pin(class_pin: Pin, inst_pin: Pin | None) -> Pin:
-    """Return inst_pin if it has connections, else class_pin."""
-    return inst_pin if (inst_pin is not None and inst_pin._connections) else class_pin
-
-
-def _pin_is_connected(class_pin: Pin, inst_pin: Pin | None = None, active_ids: set[int] | None = None) -> bool:
+def _pin_is_connected(class_pin: Pin, inst_pin: Pin | None = None, active_ids: ActiveIds | None = None) -> bool:
     """Return True if this pin has at least one real connection.
 
     Drain pins (either sg.drain or sg.drain_remote) keep their drain stub as a
@@ -175,7 +170,7 @@ def _pin_is_connected(class_pin: Pin, inst_pin: Pin | None = None, active_ids: s
     component is rendered locally. They also still appear in the OTHER component's
     remote box as extra rows.
     """
-    use = _effective_pin(class_pin, inst_pin)
+    use = effective_pin(class_pin, inst_pin, active_ids)
     sg = use._drain_for
     if sg is not None and (use is sg.drain or use is sg.drain_remote):
         return bool(active_connections(use, active_ids))
@@ -185,9 +180,9 @@ def _pin_is_connected(class_pin: Pin, inst_pin: Pin | None = None, active_ids: s
     )
 
 
-def _pin_display_rows(class_pin: Pin, inst_pin: Pin | None = None, active_ids: set[int] | None = None) -> int:
+def _pin_display_rows(class_pin: Pin, inst_pin: Pin | None = None, active_ids: ActiveIds | None = None) -> int:
     """Number of visual sub-rows this pin needs (> 1 when it connects through a splice)."""
-    use = _effective_pin(class_pin, inst_pin)
+    use = effective_pin(class_pin, inst_pin, active_ids)
     if not active_connections(use, active_ids):
         return 1
     total = 0
@@ -201,9 +196,9 @@ def _pin_display_rows(class_pin: Pin, inst_pin: Pin | None = None, active_ids: s
     return max(total, 1)
 
 
-def _has_splice_connection(class_pin: Pin, inst_pin: Pin | None = None, active_ids: set[int] | None = None) -> bool:
+def _has_splice_connection(class_pin: Pin, inst_pin: Pin | None = None, active_ids: ActiveIds | None = None) -> bool:
     """True if any of this pin's connections terminates at a SpliceNode."""
-    use = _effective_pin(class_pin, inst_pin)
+    use = effective_pin(class_pin, inst_pin, active_ids)
     for seg in active_connections(use, active_ids):
         remote = other_endpoint(seg, use, class_pin)
         if isinstance(remote, SpliceNode):
@@ -218,7 +213,7 @@ def _seg_ends_at_ground(seg: WireSegment, pin: Pin, class_pin: Pin | None = None
 
 
 def _pin_outgoing_segments(
-    class_pin: Pin, inst_pin: Pin | None = None, active_ids: set[int] | None = None
+    class_pin: Pin, inst_pin: Pin | None = None, active_ids: ActiveIds | None = None
 ) -> list[WireSegment]:
     """Return the segments outgoing from this pin (preferring instance over class).
 
@@ -226,7 +221,7 @@ def _pin_outgoing_segments(
     legs first (so the terminal wire takes the primary row), then by remote
     connector, then by remote pin number.
     """
-    use = _effective_pin(class_pin, inst_pin)
+    use = effective_pin(class_pin, inst_pin, active_ids)
     segments = list(active_connections(use, active_ids))
     if len(segments) <= 1:
         return segments
@@ -274,7 +269,7 @@ def _is_orphan_can_pin(class_pin: Pin, inst_pin: Pin | None, harness: Harness) -
 
 
 def _collect_displayed_signal_names(
-    harness: Harness, show_unconnected: bool, active_ids: set[int]
+    harness: Harness, show_unconnected: bool, active_ids: ActiveIds
 ) -> tuple[list[str], list[str]]:
     """Return (local_names, remote_names) — signal names of pins that will render.
 
@@ -320,7 +315,7 @@ def _collect_displayed_signal_names(
 
 
 def layout(harness: Harness, show_unconnected: bool = False) -> LayoutResult:
-    active_ids = {id(seg) for seg in harness.segments()}
+    active_ids = ActiveWiring(harness.resolve())
     section_rects: dict[int, Rect] = {}
     connector_rects: dict[int, Rect] = {}
     pin_rows: dict[int, PinRowInfo] = {}

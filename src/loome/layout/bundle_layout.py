@@ -10,11 +10,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from .._internal.attachments import describe_attachment_target
-from .._internal.endpoints import other_endpoint
+from .._internal.attachments import AttachmentEndpoint, describe_attachment_target
+from .._internal.endpoints import ActiveIds, ActiveWiring
 from ..bundles import Attachment, Breakout, Bundle
 from ..harness import Harness
-from ..model import Component, Connector, Pin, SpliceNode, Terminal
+from ..model import CircuitBreaker, Component, Connector, Fuse, Pin, SpliceNode, Terminal, WireEndpoint
 from .geometry import Rect
 
 MARGIN = 24
@@ -31,7 +31,7 @@ LEG_SEGMENT_LEN = 40  # visual length of the leg from trunk to attachment box
 
 @dataclass
 class PinScheduleRow:
-    pin: Pin
+    pin: Pin | None
     wire_label: str
     length: float | None
 
@@ -102,7 +102,7 @@ def _describe_attachment_target(attachment: Attachment) -> str:
 def _pin_schedule_rows(
     attachment: Attachment,
     harness: Harness,
-    active_ids: set[int] | None = None,
+    active_ids: ActiveIds | None = None,
 ) -> list[PinScheduleRow]:
     """List only wires that actually traverse this attachment out into the bundle.
 
@@ -111,75 +111,44 @@ def _pin_schedule_rows(
     same attachment (straps / jumpers within a single connector).
     """
     target = attachment.target
-    pins: list[Pin] = []
-    if isinstance(target, Connector):
-        for name, val in vars(type(target)).items():
-            if isinstance(val, Pin):
-                inst_pin = getattr(target, name, val)
-                pins.append(inst_pin if isinstance(inst_pin, Pin) else val)
-    elif isinstance(target, Component):
-        pins.extend(target._direct_pins.values())
+    graph = active_ids.graph if isinstance(active_ids, ActiveWiring) else harness.resolve()
+    endpoints: list[WireEndpoint] = []
+    if isinstance(target, (Connector, Component)):
+        endpoints.extend(binding.pin for binding in graph.pins if harness._attachment_for(binding.pin) is attachment)
+    elif isinstance(target, (Terminal, SpliceNode)):
+        endpoints.append(target)
+        if isinstance(target, (Fuse, CircuitBreaker)) and target._supply is not None:
+            if harness._attachment_for(target.supply) is attachment:
+                endpoints.append(target.supply)
 
+    assignment = harness._wire_id_assignment
+    plan = assignment.plan if assignment is not None else None
     rows: list[PinScheduleRow] = []
     seen_segs: set[int] = set()
-    for pin in pins:
-        segs: list = list(pin._connections)
-        if not segs:
-            cls_pin = None
-            if pin._connector_class is not None:
-                cls_pin = vars(pin._connector_class).get(_pin_attr_name(pin))
-            elif pin._component_class is not None:
-                cls_pin = vars(pin._component_class).get(_pin_attr_name(pin))
-            if isinstance(cls_pin, Pin):
-                segs = list(cls_pin._connections)
-
-        for seg in segs:
+    for endpoint in endpoints:
+        for seg in graph.connections_for(endpoint):
             if id(seg) in seen_segs or (active_ids is not None and id(seg) not in active_ids):
                 continue
             seen_segs.add(id(seg))
-            length = harness.resolved_length(seg)
-            if length is None:
+            at_a = seg.end_a is endpoint or any(pin is endpoint for pin in graph.instances_for(seg.end_a))
+            remote = seg.end_b if at_a else seg.end_a
+            if seg.disconnect_pin is not None:
+                sides = harness.resolved_sides(seg)
+                length = sides[0 if at_a else 1] if sides is not None else None
+                remote = seg.disconnect_pin._disconnect
+            else:
+                length = harness.resolved_length(seg)
+            if length is None or _is_local_wire(harness, attachment, remote):
                 continue
-            other = other_endpoint(seg, pin, _class_pin_of(pin))
-            if _is_local_wire(harness, attachment, other):
-                continue
-            rows.append(PinScheduleRow(pin=pin, wire_label=seg.label or "", length=length))
-
-    if isinstance(target, (Terminal, SpliceNode)):
-        for seg in getattr(target, "_connections", []):
-            if id(seg) in seen_segs or (active_ids is not None and id(seg) not in active_ids):
-                continue
-            seen_segs.add(id(seg))
-            length = harness.resolved_length(seg)
-            if length is None:
-                continue
-            other = other_endpoint(seg, target)
-            if _is_local_wire(harness, attachment, other):
-                continue
-            rows.append(PinScheduleRow(pin=None, wire_label=seg.label or "", length=length))
-
+            label = plan.run_id_at(seg, endpoint) if plan else seg.wire_id
+            if seg.shield_group is not None and not seg.shield_group.marked:
+                label = "unlabeled"
+            pin = endpoint if isinstance(endpoint, Pin) else None
+            rows.append(PinScheduleRow(pin=pin, wire_label=label or "", length=length))
     return rows
 
 
-def _class_pin_of(pin: Pin) -> Pin | None:
-    owner_cls = pin._connector_class or pin._component_class
-    if owner_cls is None:
-        return None
-    for val in vars(owner_cls).values():
-        if isinstance(val, Pin) and val.number == pin.number and val.signal_name == pin.signal_name:
-            return val
-    return None
-
-
-def _attachment_for_endpoint(harness: Harness, endpoint) -> Attachment | None:
-    for bundle in harness.bundles:
-        att = bundle.attachment_for(endpoint)
-        if att is not None:
-            return att
-    return None
-
-
-def _is_local_wire(harness: Harness, attachment: Attachment, remote_endpoint) -> bool:
+def _is_local_wire(harness: Harness, attachment: Attachment, remote_endpoint: AttachmentEndpoint | None) -> bool:
     """True when the other endpoint shares a breakout with this attachment.
 
     Covers both jumpers/straps within a single connector (same attachment) and
@@ -187,20 +156,10 @@ def _is_local_wire(harness: Harness, attachment: Attachment, remote_endpoint) ->
     both cases the wire doesn't traverse the trunk and doesn't belong in the
     bundle schedule.
     """
-    other_att = _attachment_for_endpoint(harness, remote_endpoint)
+    other_att = harness._attachment_for(remote_endpoint) if remote_endpoint is not None else None
     if other_att is None:
         return False
     return other_att.breakout is attachment.breakout
-
-
-def _pin_attr_name(pin: Pin) -> str:
-    owner_cls = pin._connector_class or pin._component_class
-    if owner_cls is None:
-        return ""
-    for name, val in vars(owner_cls).items():
-        if val is pin:
-            return name
-    return ""
 
 
 def _format_length(length: float | None, unit: str) -> str:
@@ -212,7 +171,7 @@ def _format_length(length: float | None, unit: str) -> str:
     return f"{length:g} {unit}"
 
 
-def _bk_stack_height(bk: Breakout, harness: Harness, active_ids: set[int]) -> float:
+def _bk_stack_height(bk: Breakout, harness: Harness, active_ids: ActiveIds) -> float:
     """Total pixel height of a breakout's attachment stack (including leg + gaps)."""
     h = LEG_SEGMENT_LEN
     for att in bk.attachments:
@@ -222,7 +181,7 @@ def _bk_stack_height(bk: Breakout, harness: Harness, active_ids: set[int]) -> fl
     return h
 
 
-def _subtree_span_y(bundle: Bundle, bk: Breakout, direction: int, harness: Harness, active_ids: set[int]) -> float:
+def _subtree_span_y(bundle: Bundle, bk: Breakout, direction: int, harness: Harness, active_ids: ActiveIds) -> float:
     """How far from this breakout the subtree extends in the given (+/-) direction.
 
     Ignores horizontal spread; only measures vertical reach for branch placement.
@@ -263,7 +222,7 @@ def layout_bundle(bundle: Bundle, harness: Harness) -> BundleLayout:
             nodes={},
         )
 
-    active_ids = {id(seg) for seg in harness.segments()}
+    active_ids = ActiveWiring(harness.resolve())
     trunk_chain = _trunk_path(bundle)
     trunk_ids = {id(bk) for bk in trunk_chain}
 

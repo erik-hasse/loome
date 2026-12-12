@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import drawsvg as draw
 
-from .._internal.endpoints import pin_owner_label
+from .._internal.endpoints import pin_connector_name, pin_owner_label
 from ..harness import Harness
 from ..layout.engine import COMPONENT_HEADER_H, CONNECTOR_HEADER_H, PIN_NUM_W, PinRowInfo
 from ..model import (
@@ -17,7 +17,8 @@ from ..model import (
     WireEndpoint,
     WireSegment,
 )
-from .builder import _can_neighbor_info, _can_pair_id_for, physical_label, run_key_for_segment
+from .builder import physical_label, run_key_for_segment
+from .can import can_row
 from .colors import _GROUND_STROKE, _effective_color_code
 
 # X offsets within the wire column (relative to wire_start_x)
@@ -73,7 +74,7 @@ def _remote_label(remote, class_pin: Pin, harness: Harness, local_pin: Pin | Non
     if isinstance(remote, Pin):
         comp_label = _pin_comp_label(remote, harness)
         if remote._connector_class is not None:
-            conn_name = remote._connector_class._connector_name
+            conn_name = pin_connector_name(remote)
             return f"{comp_label} {conn_name}.{remote.number}"
         return f"{comp_label}.{remote.number}"
     if isinstance(remote, SpliceNode):
@@ -103,10 +104,8 @@ def _can_neighbor_label(pin: Pin, harness: Harness) -> str | None:
     Terminators have no neighbor in one direction; we return None there so the
     caller falls back to the OPR's own label (and the TERM box keeps showing).
     """
-    info = _can_neighbor_info(pin, harness)
-    if info is None:
-        return None
-    _bus, neighbor = info
+    row = can_row(pin, harness)
+    neighbor = row.neighbor if row else None
     if neighbor is None:
         return None
     comp = getattr(neighbor, "_component", None)
@@ -132,7 +131,8 @@ def _draw_wire_label(
     # CAN-bus pins share class-level segments; the canonical wire ID lives
     # per (bus, adjacent-pair) on harness._can_pair_ids — look it up so each
     # CAN row shows the correct cable ID for its neighbor.
-    can_id = _can_pair_id_for(local_pin, harness) if isinstance(local_pin, Pin) and harness is not None else None
+    row = can_row(local_pin, harness) if isinstance(local_pin, Pin) and harness is not None else None
+    can_id = row.cable_id if row else None
     # When seg.wire_id is set (auto-assigned format XXXGGCCNN encodes gauge+color
     # already), we prefer it as the sole label. Otherwise fall back to the
     # legacy concat of gauge + color code so unannotated diagrams still work.
@@ -152,7 +152,10 @@ def _draw_wire_label(
         )
         parts = [p for p in [str(seg.gauge) if seg.gauge else "", color_code] if p]
         label = "".join(parts)
-    length_str = harness.format_wire_length(seg) if harness is not None else ""
+    if row is not None:
+        length_str = harness.format_length(row.length) if row.length is not None else ""
+    else:
+        length_str = harness.format_wire_length(seg) if harness is not None else ""
     if length_str:
         label = f"{label} / {length_str}" if label else length_str
     # Place label just inside the left edge of the segment. For shielded wires

@@ -1,7 +1,10 @@
 from __future__ import annotations
 
-from .._internal.endpoints import other_endpoint
-from ..model import CircuitBreaker, Fuse, GroundSymbol, Pin, SpliceNode, WireSegment
+from contextlib import contextmanager
+from contextvars import ContextVar
+
+from ..harness import ResolvedGraph
+from ..model import Pin, WireSegment
 
 _POWER_STROKE = "#dc2626"  # red  — connected to fuse or CB
 _GROUND_STROKE = "#111111"  # black — connected to ground
@@ -31,6 +34,23 @@ _EXPLICIT_COLORS: dict[str, str] = {
     "PK": "#ec4899",
     "VT": "#8b5cf6",
 }
+
+
+_graph: ContextVar[ResolvedGraph | None] = ContextVar("render_graph", default=None)
+
+
+@contextmanager
+def render_colors(graph: ResolvedGraph):
+    token = _graph.set(graph)
+    try:
+        yield
+    finally:
+        _graph.reset(token)
+
+
+def _resolved_color(seg: WireSegment) -> str:
+    graph = _graph.get()
+    return graph.color_for(seg) if graph is not None else seg.effective_color
 
 
 def _wire_attrs(
@@ -79,7 +99,7 @@ def _wire_attrs(
                     attrs["stroke_dasharray"] = dash
                 return attrs
 
-    code = seg.effective_color
+    code = _resolved_color(seg)
     if code in _EXPLICIT_COLORS:
         return {"stroke": _EXPLICIT_COLORS[code], "stroke_width": 1.5}
     return {"stroke": _WHITE_STROKE, "stroke_width": 1.5}
@@ -110,71 +130,4 @@ def _effective_color_code(seg: WireSegment, psp: dict, colored: bool) -> str:
                     return _SHIELD_PALETTE_CODES[_SHIELD_PALETTE.index(palette_entry)]
                 except ValueError:
                     pass
-    return seg.effective_color
-
-
-def _splice_color_code(
-    seg: WireSegment,
-    splice: SpliceNode,
-    out_segs: list[WireSegment | None],
-    colored: bool,
-) -> str:
-    """Color code for a splice context, propagated from outward connections.
-
-    Mirrors _incoming_splice_attrs priority: explicit > aircraft_power_2 > ground.
-    """
-    if not colored:
-        return ""
-    if seg.color:
-        return seg.color
-    for s in out_segs:
-        if s is None:
-            continue
-        remote = other_endpoint(s, splice)
-        if isinstance(remote, (Fuse, CircuitBreaker)):
-            return "R"
-    for s in out_segs:
-        if s is None:
-            continue
-        remote = other_endpoint(s, splice)
-        if isinstance(remote, GroundSymbol):
-            return "B"
-    return ""
-
-
-def _incoming_splice_attrs(
-    seg: WireSegment,
-    splice: SpliceNode,
-    out_segs: list[WireSegment | None],
-    psp: dict,
-    colored: bool,
-) -> dict:
-    """Color for the wire leading INTO a splice, propagated from outward connections.
-
-    Explicit color on the incoming segment is still honored. Otherwise the
-    highest-priority outward destination wins: fuse/CB > ground > auto.
-    """
-    if not colored:
-        return {"stroke": "#222222", "stroke_width": 1.5}
-
-    if seg.color and seg.color in _EXPLICIT_COLORS:
-        attrs: dict = {"stroke": _EXPLICIT_COLORS[seg.color], "stroke_width": 1.5}
-        if seg.color in ("WB", "WO"):
-            attrs["stroke_dasharray"] = "5,3"
-        return attrs
-
-    for out_seg in out_segs:
-        if out_seg is None:
-            continue
-        remote = other_endpoint(out_seg, splice)
-        if isinstance(remote, (Fuse, CircuitBreaker)):
-            return {"stroke": _POWER_STROKE, "stroke_width": 1.5}
-
-    for out_seg in out_segs:
-        if out_seg is None:
-            continue
-        remote = other_endpoint(out_seg, splice)
-        if isinstance(remote, GroundSymbol):
-            return {"stroke": _GROUND_STROKE, "stroke_width": 1.5}
-
-    return _wire_attrs(seg, psp, colored)
+    return _resolved_color(seg)

@@ -6,7 +6,7 @@ from .._internal.endpoints import other_endpoint
 from ..harness import Harness
 from ..layout.engine import WIRE_AREA_W
 from ..model import Pin, ShieldGroup, SpliceNode, Terminal, WireEndpoint, WireSegment
-from .colors import _effective_color_code, _incoming_splice_attrs, _splice_color_code, _wire_attrs
+from .colors import _effective_color_code, _wire_attrs
 from .primitives import (
     _MONO_CHAR_W,
     _REMOTE_BOX_X,
@@ -150,8 +150,8 @@ def _draw_splice_connection(
     """Draw a pin→splice→single-outward pattern as one horizontal track."""
     psp = pin_shield_palette or {}
     splice_cx = wx + _SPLICE_CX
-    in_attrs = _incoming_splice_attrs(incoming_seg, splice, [out_seg], psp, colored)
-    cc = _splice_color_code(incoming_seg, splice, [out_seg], colored)
+    in_attrs = _wire_attrs(incoming_seg, psp, colored)
+    cc = _effective_color_code(incoming_seg, psp, colored)
 
     _draw_wire_around_ovals(dwg, wx + _WIRE_PAD, splice_cx - 6, cy, wx, shield, in_attrs)
     label_x1 = wx + _SHIELD_LEFT_CX + _SHIELD_RX if shield is not None else wx + _WIRE_PAD
@@ -230,9 +230,8 @@ def _draw_splice_fan(
     fan_x = wx + _SPLICE_FAN_X
 
     incoming_seg, splice, _ = expanded[0]
-    out_segs = [out_seg for _, _, out_seg in expanded]
-    splice_attrs = _incoming_splice_attrs(incoming_seg, splice, out_segs, psp, colored)
-    cc = _splice_color_code(incoming_seg, splice, out_segs, colored)
+    splice_attrs = _wire_attrs(incoming_seg, psp, colored)
+    cc = _effective_color_code(incoming_seg, psp, colored)
 
     _draw_wire_around_ovals(dwg, wx + _WIRE_PAD, splice_cx - 6, center_y, wx, shield, splice_attrs)
     label_x1 = wx + _SHIELD_LEFT_CX + _SHIELD_RX if shield is not None else wx + _WIRE_PAD

@@ -3,15 +3,16 @@ from __future__ import annotations
 from contextlib import contextmanager
 from contextvars import ContextVar
 
-from ..harness import Harness
 from ..model import Pin, WireEndpoint, WireSegment
+from ..wire_ids import harness_builder_key
+from .can import can_row
 
 _active_keys: ContextVar[dict[str, str] | None] = ContextVar("builder_keys", default=None)
 
 
 @contextmanager
 def builder_context(harness, enabled):
-    assignment = getattr(harness, "_wire_id_assignment", None)
+    assignment = harness._wire_id_assignment
     keys = None
     if enabled and assignment is not None:
         base = {entry.id: entry.run_key for entry in assignment.entries}
@@ -29,37 +30,33 @@ def physical_label(harness, seg, local_pin):
     assignment = harness._wire_id_assignment
     if assignment is None:
         return None
-    plan = assignment.plan
-    labels = plan.labels_for_segment(seg)
-    if not labels:
-        return None
-    if len(labels) == 1:
-        return labels[0]
-    at_a = local_pin is seg.end_a or any(pin is local_pin for pin in plan.graph.instances_for(seg.end_a))
-    return labels[0] if at_a else labels[1]
+    return assignment.plan.run_id_at(seg, local_pin)
 
 
 def run_key_for_segment(harness, seg: WireSegment, local_pin: WireEndpoint | None = None) -> str | None:
     keys = _active_keys.get()
     if not keys:
         return None
-    can_id = _can_pair_id_for(local_pin, harness) if isinstance(local_pin, Pin) else None
-    if can_id:
-        side = _can_disconnect_side(local_pin)
-        return keys.get(can_id + (side or "").upper())
+    row = can_row(local_pin, harness) if isinstance(local_pin, Pin) else None
+    if row and row.cable_id:
+        return keys.get(row.cable_id + row.side)
     label = physical_label(harness, seg, local_pin)
     return keys.get(label) if label else None
 
 
-def builder_entries_for_script(harness) -> list[dict]:
-    assignment = getattr(harness, "_wire_id_assignment", None)
+def _builder_entries(harness, *, legacy: bool = False) -> list[dict]:
+    assignment = harness._wire_id_assignment
     if assignment is None:
         return []
     plan = assignment.plan
     by_id = {entry.id: entry for entry in assignment.entries}
     entries = []
-    for label, run in plan.runs():
+    for current_label, current_run in plan.runs():
+        label, run = current_label, current_run
         identity = plan.identities[label]
+        if legacy and label in plan._legacy_runs:
+            run, identity = plan._legacy_runs[label]
+            label = run.cable_id
         entry = by_id[identity.base_id]
         entries.append(
             {
@@ -81,57 +78,19 @@ def builder_entries_for_script(harness) -> list[dict]:
     return entries
 
 
-def _can_disconnect_side(local_pin: Pin | None) -> str | None:
-    if local_pin is None or not local_pin.disconnect_pins:
-        return None
-    if not any(pin._can_bus is not None for pin in local_pin.disconnect_pins):
-        return None
-    signal = (local_pin.signal_name or "").lower()
-    if "low" in signal:
-        return "a"
-    if "high" in signal:
-        return "b"
-    return None
+def builder_entries_for_script(harness) -> list[dict]:
+    return _builder_entries(harness)
 
 
-def _can_pair_id_for(pin: "Pin | None", harness: Harness) -> str | None:
-    """Return the per-pair CAN cable wire-id for *pin*'s row, or None."""
-    if pin is None or pin.shield_group is None or not pin.shield_group.single_oval:
+def builder_legacy_progress(harness, entries: list[dict]) -> dict | None:
+    assignment = harness._wire_id_assignment
+    if assignment is None or not assignment.plan._legacy_runs:
         return None
-    pair_ids = getattr(harness, "_can_pair_ids", None)
-    if not pair_ids:
+    legacy = _builder_entries(harness, legacy=True)
+    if len({entry["label"] for entry in legacy}) != len(legacy):
+        # The legacy planner rejected duplicate physical labels.
         return None
-    info = _can_neighbor_info(pin, harness)
-    if info is None:
-        return None
-    bus, neighbor = info
-    if neighbor is None:
-        return None
-    dev = bus.connector_for_pin(pin)
-    if dev is None:
-        return None
-    is_high = "high" in (pin.signal_name or "").lower()
-    # H pin → previous neighbor, L pin → next neighbor.
-    if is_high:
-        return pair_ids.get((id(bus), id(neighbor), id(dev)))
-    return pair_ids.get((id(bus), id(dev), id(neighbor)))
-
-
-def _can_neighbor_info(pin: Pin, harness: Harness):
-    """Return (bus, neighbor_connector | None) for a CAN pin, or None if not CAN."""
-    if pin is None or pin.shield_group is None or not pin.shield_group.single_oval:
-        return None
-    for bus in harness.can_buses:
-        if not bus.covers_pin(pin):
-            continue
-        dev = bus.connector_for_pin(pin)
-        if dev is None:
-            return (bus, None)
-        idx = bus.devices.index(dev)
-        is_high = "high" in (pin.signal_name or "").lower()
-        if is_high:
-            neighbor = bus.devices[idx - 1] if idx > 0 else None
-        else:
-            neighbor = bus.devices[idx + 1] if idx + 1 < len(bus.devices) else None
-        return (bus, neighbor)
-    return None
+    return {
+        "plan": harness_builder_key(harness, assignment.entries, legacy),
+        "keys": {previous["run_key"]: current["run_key"] for previous, current in zip(legacy, entries, strict=True)},
+    }
