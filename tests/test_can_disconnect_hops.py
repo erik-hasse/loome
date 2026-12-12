@@ -1,6 +1,9 @@
+import json
+
 import pytest
 
 from loome import CanBus, CanBusLine, Component, Connector, Disconnect, Harness, assign_wire_ids
+from loome.terminations import render_terminations
 
 
 def _harness_with_shared_disconnect(max_pins):
@@ -49,3 +52,17 @@ def test_shared_can_disconnect_counts_both_drains_before_binding_rails():
         assert len(disconnect._pins) == 4
         assert all(pin._can_pair is None for pin in disconnect._pins.values())
         assert all(not pin.disconnect_pins for node in (a, b, c) for pin in node.J1.can._inner_pins())
+
+
+def test_intermediate_can_terminations_select_the_correct_hop_and_rail():
+    harness, *_ = _harness_with_shared_disconnect(max_pins=6)
+    assign_wire_ids(harness, None)
+    rows = json.loads(render_terminations(harness, "json"))["terminations"]
+    assert len(rows) == 8
+    assert {r["disconnect"] for r in rows} == {"D"}
+    assert {(r["wire_id"], r["pin"], r["disconnect_pin"]) for r in rows if r["component"] == "B"} == {
+        ("CAN22SH01B", 1, 1),
+        ("CAN22SH01B", 2, 2),
+        ("CAN22SH02A", 1, 3),
+        ("CAN22SH02A", 2, 4),
+    }

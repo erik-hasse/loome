@@ -58,8 +58,10 @@ def _builder_entries(harness, *, legacy: bool = False) -> list[dict]:
             run, identity = plan._legacy_runs[label]
             label = run.cable_id
         entry = by_id[identity.base_id]
+        pinout = plan.disconnect_pins(current_label)
         entries.append(
             {
+                **({"disconnect_pins": pinout} if pinout and not legacy else {}),
                 "run_key": entry.run_key + identity.suffix,
                 "id": entry.id,
                 "label": label,
@@ -84,13 +86,19 @@ def builder_entries_for_script(harness) -> list[dict]:
 
 def builder_legacy_progress(harness, entries: list[dict]) -> dict | None:
     assignment = harness._wire_id_assignment
-    if assignment is None or not assignment.plan._legacy_runs:
+    if assignment is None:
         return None
-    legacy = _builder_entries(harness, legacy=True)
-    if len({entry["label"] for entry in legacy}) != len(legacy):
-        # The legacy planner rejected duplicate physical labels.
+    # Older plans did not capture individual cable cavities. Recover other
+    # runs but require reconfirmation of cable sides whose pinout is unknown.
+    previous = [{k: v for k, v in entry.items() if k != "disconnect_pins"} for entry in entries]
+    positional = _builder_entries(harness, legacy=True) if assignment.plan._legacy_runs else previous
+    if len({entry["label"] for entry in positional}) != len(positional):
+        positional = previous
+    if previous == entries and positional == previous:
         return None
     return {
-        "plan": harness_builder_key(harness, assignment.entries, legacy),
-        "keys": {previous["run_key"]: current["run_key"] for previous, current in zip(legacy, entries, strict=True)},
+        "plan": harness_builder_key(harness, assignment.entries, positional),
+        "previous": harness_builder_key(harness, assignment.entries, previous),
+        "keys": {old["run_key"]: current["run_key"] for old, current in zip(positional, entries, strict=True)},
+        "review": [e["run_key"] for e in entries if e.get("disconnect_pins") and e["kind"] != "segment"],
     }

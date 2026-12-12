@@ -32,8 +32,10 @@ def test_builder_recognizes_previous_n14ev_plans(variant, archived_plan, changed
 def test_builder_maps_old_split_sides_and_requires_the_entire_plan():
     class Device(Component):
         signal = Pin(1)
+        feed = Pin(2)
 
     a, b, hub = (Device(name) for name in ("A", "B", "Hub"))
+    a.feed.connect(b.feed, wire_id="FEED")
     disconnect = Disconnect("D")
     with Shield(label="DATA"):
         a.signal.connect(hub.signal)
@@ -45,7 +47,7 @@ def test_builder_maps_old_split_sides_and_requires_the_entire_plan():
     assigned = assign_wire_ids(harness, None)
     entries = builder_entries_for_script(harness)
     keys_by_label = {entry["label"]: entry["run_key"] for entry in entries}
-    [entry] = assigned.entries
+    entry = next(e for e in assigned.entries if e.id == "DATA")
     legacy = builder_legacy_progress(harness, entries)
     old_key = f"{entry.run_key}-c1-a"
     assert legacy["keys"][old_key] == keys_by_label["DATA@AB"]
@@ -80,12 +82,16 @@ const localStorage = {{getItem: key => storage.get(key) ?? null}};
 const legacyDone = {json.dumps(old_key)};
 const currentDone = {json.dumps(keys_by_label["DATA@AB"])};
 const progress = (plan, key) => JSON.stringify({{version: 1, plan, done: [key]}});
-const saved = progress(BUILDER_LEGACY_PROGRESS.plan, legacyDone);
-assert.deepEqual([...readProgress(saved)], [currentDone]);
+const feed = {json.dumps(keys_by_label["FEED"])};
+const saved = JSON.stringify({{version: 1, plan: BUILDER_LEGACY_PROGRESS.plan, done: [legacyDone, feed]}});
+assert.deepEqual([...readProgress(saved)], [feed]);
+assert.equal(needsReview, true);
+assert.deepEqual([...readProgress(progress(BUILDER_LEGACY_PROGRESS.previous, currentDone))], []);
+assert.deepEqual([...readProgress(progress(BUILDER_KEY, currentDone))], [currentDone]);
 assert.throws(() => readProgress(progress('other-legacy-plan', legacyDone)), /different wiring plan/);
 assert.throws(() => readProgress(progress(BUILDER_LEGACY_PROGRESS.plan, 'missing')), /different wiring plan/);
 storage.set(storagePrefix + BUILDER_LEGACY_PROGRESS.plan, saved);
-assert.deepEqual(JSON.parse(progressJSON(loadState())), {{version: 1, plan: BUILDER_KEY, done: [currentDone]}});
+assert.deepEqual(JSON.parse(progressJSON(loadState())), {{version: 1, plan: BUILDER_KEY, done: [feed]}});
 storage.set(storageKey, JSON.stringify({{version: 1, plan: BUILDER_KEY, done: []}}));
 assert.equal(loadState().size, 0);
 """,

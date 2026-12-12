@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, NoReturn
 
 from ._internal.can_disconnects import _CanBinding, _plan_can_binding
-from ._internal.endpoints import endpoint_description
+from ._internal.endpoints import endpoint_description, is_local_segment
 from ._internal.names import default_signal_name
 from ._internal.source import LocatedError, SourceLocation, connection_source
 from .model import Pin, ShieldGroup, SpliceNode, Terminal, WireSegment, _validate_identity
@@ -113,16 +113,20 @@ class Disconnect:
         self._pending_can: list[tuple[DisconnectPin, DisconnectPin, CanBus, CanBus]] = []
         self._port_drains: list[tuple[DisconnectPin, list[DisconnectPin]]] = []
         self._optional_grounds: set[int] = set()
-        for cls in reversed(type(self).__mro__):
-            if not (isinstance(cls, type) and issubclass(cls, Disconnect)):
+        # Resolve overrides by attribute before checking physical slots.
+        declarations = {name: value for cls in reversed(type(self).__mro__) for name, value in vars(cls).items()}
+        occupied = set()
+        for name, value in declarations.items():
+            if not isinstance(value, DisconnectPin):
                 continue
-            for attr_name, val in vars(cls).items():
-                if isinstance(val, DisconnectPin):
-                    pin = copy.copy(val)
-                    pin._segments = []
-                    pin._disconnect = self
-                    setattr(self, attr_name, pin)
-                    self._pins[pin.number] = pin
+            pin = copy.copy(value)
+            if str(pin.number) in occupied:
+                raise ValueError(f"Disconnect {self.id!r} already has a pin numbered {pin.number!r}")
+            occupied.add(str(pin.number))
+            pin._segments = []
+            pin._disconnect = self
+            setattr(self, name, pin)
+            self._pins[pin.number] = pin
         self._check_capacity(len(self._pins))
 
     def resolve(
@@ -164,7 +168,10 @@ class Disconnect:
             _validate_binding(pin, seg, by_segment.get(id(seg)))
             planned[id(pin)] = (pin, seg)
             by_segment[id(seg)] = pin
-        drains = _plan_shield_drains(self, [seg for _, seg in planned.values()], _active_ids)
+        active_templates = _active_ids
+        if _active_ids is not None and _projected:
+            active_templates = _active_ids | {id(s._projected_from) for group in _projected.values() for s in group}
+        drains = _plan_shield_drains(self, [seg for _, seg in planned.values()], active_templates)
 
         can_bindings = self._plan_can(harness, set(planned)) if harness is not None else []
         can_drains = sum(binding.shield is not None and binding.drain is None for binding in can_bindings)
@@ -244,7 +251,9 @@ class Disconnect:
         for requested_number, signal_name, is_optional in requests:
             number = requested_number
             if number is None:
-                number = max((n for n in pins if isinstance(n, int)), default=0) + 1
+                number = max((int(n) for n in pins if str(n).isdecimal()), default=0) + 1
+            elif number not in pins and str(number) in map(str, pins):
+                raise ValueError(f"Disconnect {self.id!r} already has a pin numbered {number!r}")
             pin = pins.get(number)
             if pin is None:
                 pin = DisconnectPin(number, signal_name)
@@ -534,16 +543,19 @@ def _plan_shield_drains(
         sg = seg.shield_group
         if sg is None or sg.cable_only or sg.single_oval:
             continue
-        if active_ids is not None and id(seg) not in active_ids:
+        template = seg._projected_from or seg
+        if is_local_segment(template) or (active_ids is not None and id(template) not in active_ids):
             continue
         entry = bound_by_sg.setdefault(id(sg), (sg, set()))
-        entry[1].add(id(seg))
+        entry[1].add(id(template))
 
     drains = []
     for sg, bound_ids in bound_by_sg.values():
         if any(p._shield_group is sg for p in disc._pins.values()):
             continue
-        total = len({id(s) for s in sg.segments if active_ids is None or id(s) in active_ids})
+        total = len(
+            {id(s) for s in sg.segments if not is_local_segment(s) and (active_ids is None or id(s) in active_ids)}
+        )
         bound = len(bound_ids)
         if bound == 0 or total == 0:
             continue

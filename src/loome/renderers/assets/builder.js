@@ -11,7 +11,9 @@ const checklistRows = [];
 const diagramControls = [...document.querySelectorAll('svg [data-seg-id]')]
   .filter(element => runKeys.has(element.dataset.segId));
 
+let needsReview = false;
 function readProgress(value){
+  needsReview = false;
   const progress = JSON.parse(value);
   if(progress?.version !== progressVersion || !Array.isArray(progress.done)){
     throw new Error('Select a Loome progress JSON file.');
@@ -19,9 +21,20 @@ function readProgress(value){
   if(progress.plan === BUILDER_KEY && progress.done.every(key => runKeys.has(key))){
     return new Set(progress.done);
   }
-  if(BUILDER_LEGACY_PROGRESS && progress.plan === BUILDER_LEGACY_PROGRESS.plan &&
-    progress.done.every(key => typeof key === 'string' && Object.hasOwn(BUILDER_LEGACY_PROGRESS.keys, key))){
-    return new Set(progress.done.map(key => BUILDER_LEGACY_PROGRESS.keys[key]));
+  const legacy = BUILDER_LEGACY_PROGRESS;
+  if(legacy){
+    let keys;
+    if(progress.plan === legacy.previous && progress.done.every(key => runKeys.has(key))){
+      keys = progress.done;
+    }else if(progress.plan === legacy.plan &&
+      progress.done.every(key => typeof key === 'string' && Object.hasOwn(legacy.keys, key))){
+      keys = progress.done.map(key => legacy.keys[key]);
+    }
+    if(keys){
+      const review = new Set(legacy.review);
+      needsReview = keys.some(key => review.has(key));
+      return new Set(keys.filter(key => !review.has(key)));
+    }
   }
   throw new Error('This progress file belongs to a different wiring plan.');
 }
@@ -31,13 +44,16 @@ function progressJSON(done){
 function loadState(){
   try{
     const saved = localStorage.getItem(storageKey) ?? (BUILDER_LEGACY_PROGRESS
-      ? localStorage.getItem(storagePrefix + BUILDER_LEGACY_PROGRESS.plan) : null);
+      ? localStorage.getItem(storagePrefix + BUILDER_LEGACY_PROGRESS.previous) ??
+        localStorage.getItem(storagePrefix + BUILDER_LEGACY_PROGRESS.plan) : null);
     return saved === null ? new Set() : readProgress(saved);
   }catch(_error){
     return new Set();
   }
 }
 let done = loadState();
+const reviewMessage = 'Older progress omits cable pinouts. Recheck cables that cross disconnects.';
+if(needsReview)showMessage(reviewMessage);
 function showMessage(text, searchMessage = false){
   const message = document.getElementById(searchMessage ? 'loome-builder-empty' : 'loome-builder-message');
   message.hidden = !text;
@@ -308,7 +324,7 @@ async function importProgress(event){
     const merged = new Set([...done, ...imported]);
     const added = merged.size - done.size;
     if(saveState(merged)){
-      showMessage(added ? `Imported ${added} completed ${added === 1 ? 'run' : 'runs'}.` : 'Progress is up to date.');
+      showMessage(needsReview ? reviewMessage : added ? `Imported ${added} completed ${added === 1 ? 'run' : 'runs'}.` : 'Progress is up to date.');
     }
   }catch(error){
     showMessage(error instanceof SyntaxError ? 'Select a Loome progress JSON file.' : error.message);

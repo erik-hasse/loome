@@ -92,7 +92,14 @@ class ClassWiring:
                     for pin_b in (right.values() if right else (b,))
                 ]
             if len(pairs) == 1 and id(a) not in concrete and id(b) not in concrete:
-                wires.append(segment)
+                # Keep legacy singleton endpoint paths, but never publish an
+                # assigned ID or disconnect onto the class template.
+                if left or right:
+                    key = self._key(segment, a, b)
+                    used.add(key)
+                    wires.append(self._clone(key, segment, a, b))
+                else:
+                    wires.append(segment)
                 continue
             if pairs and (segment.shielded or segment_shield_groups(segment)):
                 wires.append(segment)

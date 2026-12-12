@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-from collections import defaultdict
 from typing import TYPE_CHECKING
 
 from .exports import _cut_rows
@@ -21,31 +20,13 @@ def _snapshot(harness: Harness) -> dict[str, dict]:
     fingerprints = {entry.id: entry.fingerprint for entry in assignment.entries}
 
     plan = plan_fabrication(harness)
-    known_ids = {*plan.identities, *fingerprints}
-    pins_by_id: dict[str, list[dict[str, str]]] = defaultdict(list)
-    for disconnect in plan.disconnects:
-        for pin in disconnect.pins:
-            wire_ids = [pin.wire_id] if pin.wire_id in known_ids else pin.wire_id.split(", ")
-            for wire_id in wire_ids:
-                if wire_id in known_ids:
-                    pins_by_id[wire_id].append(
-                        {
-                            "disconnect": disconnect.id,
-                            "pin": pin.pin,
-                            "signal": pin.signal_name,
-                        }
-                    )
-
     runs = {}
     for run in _cut_rows(plan, harness.cut_unit):
         run_id = run["id"]
         base_id = run["base_id"]
-        pins = [*pins_by_id[base_id]]
-        if run_id != base_id:
-            pins.extend(pins_by_id[run_id])
         run["fingerprint"] = fingerprints.get(base_id)
         run["endpoints"] = sorted((run.pop("from"), run.pop("to")))
-        run["disconnect_pins"] = sorted(pins, key=lambda pin: (pin["disconnect"], pin["pin"], pin["signal"]))
+        run["disconnect_pins"] = plan.disconnect_pins(run_id)
         runs[run_id] = run
     return runs
 

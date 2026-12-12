@@ -26,7 +26,8 @@ def test_overridden_class_wire_is_not_restored_by_the_splice_or_other_pin():
 
     other = A("Uses class wiring")
     harness.add(other)
-    assert {id(seg) for seg in harness.segments()} == {id(replacement), id(old_splice_wire)}
+    graph = harness.resolve()
+    assert {id(graph.template_for(seg)) for seg in graph.segments} == {id(replacement), id(old_splice_wire)}
 
 
 def test_failed_disconnect_bindings_are_retried_after_missing_wire_is_declared():

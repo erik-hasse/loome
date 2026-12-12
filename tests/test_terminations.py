@@ -104,3 +104,20 @@ def test_example_oat_terminations_use_unmarked_split_cable(example):
     assert {row["wire_id"] for row in oat} == {"AD22SH20A", "AD22SH20B"}
     assert {row["label"] for row in oat} == {""}
     assert all(row["destination"].startswith("Left Wing Root:") for row in oat)
+
+
+@pytest.mark.parametrize("example", ["n14ev_axis", "n14ev_g3x"])
+def test_wing_can_cavities_and_inferred_power_color(example):
+    spec = Path(__file__).resolve().parents[1] / "examples" / example / "avionics_harness.py"
+    harness = load_spec(spec)
+    plan = assign_wire_ids(harness, spec, persist=False, check=True).plan
+    rows = json.loads(render_terminations(harness, "json"))["terminations"]
+    can = [r for r in rows if r["base_id"] == "CAN22SH02"]
+    assert len(can) == 4
+    assert {r["disconnect"] for r in can} == {"Right Wing Root B"}
+    assert {(r["side"], r["signal"], r["disconnect_pin"]) for r in can} == {
+        (side, rail, number) for side in "AB" for rail, number in (("CAN High", 6), ("CAN Low", 7))
+    }
+    power = next(d for d in plan.disconnects if d.id == "Right Wing Root A")
+    pin = next(p for p in power.pins if p.pin == "3")
+    assert (pin.wire_id, pin.color) == ("AP22R02", "R")

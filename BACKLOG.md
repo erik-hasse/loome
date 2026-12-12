@@ -33,6 +33,18 @@ were not recorded.
 - [x] Deliver JSON netlists, BOMs and fuse schedules, cut lists, termination reports and revision comparisons.
   See `test_exports.py`, `test_terminations.py`, `test_revisions.py` and `test_cli.py`.
 
+## Follow-up architecture review
+
+- [x] Reject duplicate disconnect slots, including inherited and numeric aliases.
+- [x] Isolate singleton class wiring and shield identities across harnesses.
+- [x] Exclude local shield members from cut runs, registry entries and drain coverage.
+- [x] Share conductor-to-cavity assignments across revision diffs and builder progress. Require
+  rechecking split cables when older progress cannot verify their pinouts.
+- [x] Report CAN rail cavities per hop and use resolved disconnect colors on both N14EV variants.
+
+Regression coverage lives in `test_architecture_regressions.py`, `test_builder_legacy_progress.py`,
+`test_can_disconnect_hops.py`, `test_terminations.py` and the independent installed-wing checks.
+
 ## Review checks
 
 - [x] Verify class wiring expansion, repeated connector slots, concrete disconnects, active colors and

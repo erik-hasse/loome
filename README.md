@@ -99,8 +99,11 @@ for issue in validate(harness):
 `load_spec` autodetects objects and raises `SpecLoadError` on load failures. `harness.resolve()` binds disconnects
 and returns a `ResolvedGraph`. Use `graph.connections_for(pin)` to query effective wiring and
 `graph.instances_for(class_pin)` to look up instances using a class connection. The index references the DSL
-objects. After changing the spec, resolve and assign again. `plan_fabrication(harness)` builds a fresh
-`FabricationPlan` from assigned IDs. `plan.labels_for_segment(segment)` returns its run IDs in endpoint order.
+objects. Each harness owns its resolved copies of class wires, even for a single instance.
+Use `graph.template_for(segment)` to find the original declaration. After changing the spec, resolve and assign again.
+`plan_fabrication(harness)` builds a fresh `FabricationPlan` from assigned IDs.
+`plan.labels_for_segment(segment)` returns its run IDs in endpoint order.
+`plan.disconnect_pins(label)` returns each cavity and its conductor, CAN rail or drain.
 
 The Python API writes a sidecar by default when given a path. Use `persist=False` for preview, or pass
 `None` as the path to work entirely in memory. Duplicate fingerprints and colliding IDs are rejected.
@@ -136,7 +139,8 @@ mate.between(a, b, conductor_id="backup")
 The netlist includes `stable_id` for components and `conductor_id` for segments. These keys
 identify the wiring independently of printed markings. Adding a conductor ID changes its registry
 fingerprint. Optional `max_pins` limits the count of occupied slots, including shield drains.
-Numbered and named slots each count once.
+Numbered and named slots each count once. Duplicate cavity declarations raise an error,
+including inherited duplicates and aliases such as `1` and `"1"`.
 
 ### Installed N14EV wing labels
 
@@ -177,8 +181,10 @@ Use **Export progress** to save `<spec>.progress.json`. **Import progress** merg
 plan. Older builder YAML files contain wire identities and cannot restore side-specific progress.
 When a shield spans several device pairs, builder keys now identify each pair independently of
 declaration order. The builder can read saved or exported progress from the earlier positional
-keys only when the complete prior plan matches and every key is recognized. Other revisions
-still require a separate review.
+keys only when the complete prior plan matches and every key is recognized.
+Builder plans now include conductor-to-cavity assignments. A pin swap changes the plan key.
+Older progress lacks cable pinouts, so the builder leaves cables crossing disconnects unchecked
+and prompts you to recheck them if they were marked complete. Other matching runs carry over.
 
 ### `loome bundle <spec>`
 
@@ -265,12 +271,15 @@ loome diff old.py new.py -o changes.json
 
 - `cut-list` and `terminations` accept `--format csv` (default) or `--format json`. The former emits one
   row per physical run, the latter one per termination, including unused pins and local connections.
+  CAN terminations include the disconnect and cavity for each rail on each adjacent hop.
+  Local grounds stay out of physical runs even inside a shield.
   Use the `label` column for printing. A blank or null length is unresolved. Lengths include routed legs
   and trunk distances. Manufacturing allowances default to zero. CAN trunk distances remain available separately.
 - `netlist` exports versioned JSON with component, connector, pin, splice, terminal, segment, disconnect,
   CAN, bundle and run records. Entity keys are local to the export.
 - `diff` compares physical run IDs across two trusted specs, reporting additions, removals and changed fields
-  as JSON. Keep each revision with its own registry for a meaningful comparison. The command is read-only.
+  as JSON. The `disconnect_pins` field includes the conductor so the diff detects pin swaps within a cable.
+  Keep each revision with its own registry for a meaningful comparison. The command is read-only.
 
 ### Cut lengths
 

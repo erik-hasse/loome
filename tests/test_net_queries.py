@@ -236,8 +236,9 @@ def test_class_projection_is_independent_of_wiring_edit_history():
     first.pin.connect(replacement)
     rebuilt, _, _, new_template = make_harness(override=True)
 
-    assert any(segment is old_template for segment in edited.resolve().segments)
-    assert any(segment is new_template for segment in rebuilt.resolve().segments)
+    for harness, template in ((edited, old_template), (rebuilt, new_template)):
+        graph = harness.resolve()
+        assert any(graph.template_for(segment) is template and segment is not template for segment in graph.segments)
     assert assign_wire_ids(edited, None).entries == assign_wire_ids(rebuilt, None).entries
 
 

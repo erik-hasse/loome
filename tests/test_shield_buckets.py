@@ -22,7 +22,9 @@ def _shared_shield(reverse=False):
             for left, right in pairs:
                 source, destination = (right, left) if reverse else (left, right)
                 segment = source.connect(destination)
-                disconnect.between(source, destination)
+                # Keep physical slots fixed when reversing declaration order.
+                cavity = source.number + (2 if device is second else 0)
+                disconnect.between(source, destination, pins=[cavity])
                 segments[(device.label, source.number)] = segment
     harness = Harness("Network")
     harness.autodetect(locals())

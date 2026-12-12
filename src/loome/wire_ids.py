@@ -472,7 +472,7 @@ def assign_wire_ids(
     # Publish IDs only after validation and any requested write succeed.
     for run in runs:
         wid = run.entry.id
-        if run.shield is not None:
+        if run.shield is not None and not any(seg._projected_from for seg in run.segments):
             run.shield.wire_id = wid
         for seg in run.segments:
             seg._assigned_wire_id = (wid, _segment_override(seg))

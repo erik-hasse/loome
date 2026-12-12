@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import csv
 import io
-from collections import defaultdict
 from typing import TYPE_CHECKING, Literal
 
 from ._internal.endpoints import endpoint_label, is_local_segment
@@ -58,7 +57,6 @@ def _termination_rows(harness: Harness):
         matches = plan.graph.instances_for(endpoint)
         return endpoint_label(matches[0] if len(matches) == 1 else endpoint)
 
-    can_pairs = _can_pairs(harness, runs)
     for component, connector, pin, effective in plan.graph.pins:
         row = dict.fromkeys(_FIELDS)
         row.update(component=component.label, connector=connector, pin=pin.number, signal=pin.signal_name)
@@ -97,12 +95,17 @@ def _termination_rows(harness: Harness):
             )
 
         if is_single_oval_pin(pin):
-            for identity, label, run, destination in can_pairs.get(id(pin._connector), []):
+            for end in plan.can_ends.get(id(pin), ()):
+                identity = plan.identities[end.label]
+                label, run = runs[identity]
+                cavity = next((c for c in plan.cavities.get(label, ()) if c.conductor == end.rail), None)
                 segment_rows.append(
                     dict(
                         row,
                         status="connected",
-                        destination=destination,
+                        destination=end.destination,
+                        disconnect=cavity.disconnect if cavity else None,
+                        disconnect_pin=cavity.pin if cavity else None,
                         gauge=run.gauge,
                         color=run.color,
                         **_run_fields(identity, label, run),
@@ -125,20 +128,3 @@ def _run_fields(identity: RunIdentity, label: str, run) -> dict:
         "cable_id": wire_id if cable else None,
         "side": identity.side or None,
     }
-
-
-def _can_pairs(harness: Harness, runs: dict):
-    by_connector = defaultdict(list)
-    pair_ids = harness._can_pair_ids
-    for bus in harness.can_buses:
-        for index, (first, second) in enumerate(zip(bus.devices, bus.devices[1:]), 1):
-            base_id = pair_ids.get((id(bus), id(first), id(second))) or f"{bus.name}-{index}"
-            for connector, split_suffix, remote_side in ((first, "-a", "to_label"), (second, "-b", "from_label")):
-                identity = RunIdentity(base_id, split_suffix)
-                if identity not in runs:
-                    identity = RunIdentity(base_id)
-                record = runs.get(identity)
-                if record is not None:
-                    label, run = record
-                    by_connector[id(connector)].append((identity, label, run, getattr(run, remote_side)))
-    return by_connector

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from ..model import Pin, ShieldGroup, WireEndpoint, WireSegment
+from .endpoints import is_local_segment
 
 
 def endpoint_shield_group(endpoint: object) -> ShieldGroup | None:
@@ -55,10 +56,11 @@ def segment_source_shield_group(seg: WireSegment) -> ShieldGroup | None:
 
 
 def segments_for_shield(sg: ShieldGroup, all_segments: list[WireSegment]) -> list[WireSegment]:
+    """Select physical members in declaration order, including harness-local copies."""
     if sg.segments:
-        active_ids = {id(seg) for seg in all_segments}
-        return [seg for seg in sg.segments if id(seg) in active_ids]
-    return [seg for seg in all_segments if segment_source_shield_group(seg) is sg]
+        active = {id(seg._projected_from or seg): seg for seg in all_segments if not is_local_segment(seg)}
+        return [active[id(seg)] for seg in sg.segments if id(seg) in active]
+    return [seg for seg in all_segments if segment_source_shield_group(seg) is sg and not is_local_segment(seg)]
 
 
 def bucket_segments_by_component_pair(segments: list[WireSegment]) -> list[list[WireSegment]]:

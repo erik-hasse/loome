@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections import Counter
+from collections import Counter, defaultdict
 from dataclasses import dataclass, field, replace
 from hashlib import sha256
 from typing import TYPE_CHECKING
@@ -18,7 +18,7 @@ from ._internal.shields import (
     segments_for_shield,
 )
 from ._internal.systems import resolve_system as _resolve_system
-from .buses import routed_length
+from .buses import _can_pin_pairs, routed_length
 from .disconnects import DisconnectPin
 from .model import (
     Component,
@@ -89,6 +89,21 @@ class RunIdentity:
         return self.suffix[-1].upper() if self.suffix.endswith(("-a", "-b")) else ""
 
 
+@dataclass(frozen=True)
+class CavityBinding:
+    disconnect: str
+    pin: int | str
+    signal: str
+    conductor: str
+
+
+@dataclass(frozen=True)
+class CanEnd:
+    label: str
+    destination: str
+    rail: str
+
+
 @dataclass
 class FabricationPlan:
     graph: ResolvedGraph
@@ -98,6 +113,17 @@ class FabricationPlan:
     identities: dict[str, RunIdentity]
     segment_labels: dict[int, tuple[str, ...]]
     _legacy_runs: dict[str, tuple[CableRun, RunIdentity]] = field(default_factory=dict, repr=False)
+
+    _shield_ids: dict[int, str] = field(default_factory=dict, repr=False)
+    cavities: dict[str, list[CavityBinding]] = field(default_factory=dict)
+    can_ends: dict[int, list[CanEnd]] = field(default_factory=dict)
+
+    def disconnect_pins(self, label: str) -> list[dict[str, str]]:
+        """Stable physical pinout for revision comparison and builder progress."""
+        return [
+            dict(disconnect=c.disconnect, pin=str(c.pin), signal=c.signal, conductor=c.conductor)
+            for c in self.cavities.get(label, ())
+        ]
 
     def labels_for_segment(self, segment: WireSegment) -> tuple[str, ...]:
         """Physical IDs in endpoint order. Local and synthetic CAN stubs have no direct run."""
@@ -234,6 +260,10 @@ def plan_fabrication(
     def segment_id(seg: WireSegment) -> str:
         return segment_ids.get(id(seg), "") if segment_ids is not None else seg.wire_id
 
+    # The shield declaration itself may be shared by several harnesses.
+    if shield_ids is None and harness._wire_id_assignment is not None:
+        shield_ids = harness._wire_id_assignment.plan._shield_ids
+
     def shield_id(shield: ShieldGroup) -> str:
         assigned = shield_ids.get(id(shield), "") if shield_ids is not None else getattr(shield, "wire_id", "")
         return assigned or shield.label.strip()
@@ -244,6 +274,9 @@ def plan_fabrication(
     identities = {}
     segment_labels = {}
     legacy_runs = {}
+    cavities = defaultdict(list)
+    can_ends = defaultdict(list)
+    shield_labels = defaultdict(set)
     wires: list[WireRun] = []
 
     graph = graph or harness.resolve()
@@ -281,6 +314,12 @@ def plan_fabrication(
             from_lbl = _connector_label(dev_a)
             to_lbl = _connector_label(dev_b)
             cable_sys = "CAN"
+            for device, suffix, remote in ((dev_a, "A", to_lbl), (dev_b, "B", from_lbl)):
+                label = base_id + suffix if disc else base_id
+                destination = (disc.label or disc.id) if disc else remote
+                for high, low in _can_pin_pairs(device):
+                    can_ends[id(high)].append(CanEnd(label, destination, "high"))
+                    can_ends[id(low)].append(CanEnd(label, destination, "low"))
             if disc is None:
                 shielded_cables.append(
                     CableRun(
@@ -424,6 +463,7 @@ def plan_fabrication(
                             ),
                             RunIdentity(legacy_identity.base_id, f"{legacy_identity.suffix}-{legacy_side.lower()}"),
                         )
+            shield_labels[id(sg)].update(labels)
             start_owner, end_owner = _cable_endpoint_owner(start), _cable_endpoint_owner(end)
             for segment in bucket:
                 reversed_pair = start_owner is not end_owner and _cable_endpoint_owner(segment.end_a) is end_owner
@@ -486,6 +526,8 @@ def plan_fabrication(
             color = ""
             from_label = ""
             to_label = ""
+            physical_labels = ()
+            conductor = "drain"
             if pin._can_bus is not None:
                 hop = (
                     can_disconnect_hops.get((id(disc), id(pin._can_bus), pin._can_pair))
@@ -494,6 +536,8 @@ def plan_fabrication(
                 )
                 if hop is not None:
                     wid, row_a, row_b = hop
+                    physical_labels = (row_a.cable_id, row_b.cable_id)
+                    conductor = pin._can_rail or "drain"
                     from_label = row_a.from_label
                     to_label = row_b.to_label
                 else:
@@ -503,8 +547,9 @@ def plan_fabrication(
                     gauge = "drain"
                 elif pin._segment is not None:
                     gauge = pin._segment.gauge
-                    color = pin._segment.color
+                    color = graph.color_for(pin._segment)
             elif pin._shield_group is not None:
+                physical_labels = tuple(shield_labels[id(pin._shield_group)])
                 sc_rows = sg_to_rows.get(id(pin._shield_group), [])
                 if sc_rows:
                     canonical = shield_id(pin._shield_group)
@@ -527,9 +572,13 @@ def plan_fabrication(
                 if seg is not None:
                     wid = segment_id(seg) or (shield_id(seg.shield_group) if seg.shield_group is not None else "")
                     gauge = seg.gauge
-                    color = seg.color
+                    color = graph.color_for(seg)
+                    physical_labels = segment_labels.get(id(seg), ())
+                    conductor = segment_fingerprint(seg)
                     from_label = _endpoint_label(seg.end_a)
                     to_label = _endpoint_label(seg.end_b)
+            for physical_label in physical_labels:
+                cavities[physical_label].append(CavityBinding(disc.id, pin_num, pin.signal_name, conductor))
             rows.append(
                 DisconnectPinRow(
                     pin=str(pin_num),
@@ -551,7 +600,20 @@ def plan_fabrication(
             )
         )
 
-    plan = FabricationPlan(graph, wires, shielded_cables, disconnects, identities, segment_labels, legacy_runs)
+    for bindings in cavities.values():
+        bindings.sort(key=lambda binding: (binding.disconnect, str(binding.pin)))
+    plan = FabricationPlan(
+        graph,
+        wires,
+        shielded_cables,
+        disconnects,
+        identities,
+        segment_labels,
+        legacy_runs,
+        _shield_ids=shield_ids or {},
+        cavities=dict(cavities),
+        can_ends=dict(can_ends),
+    )
     seen = set()
     for label, run in plan.runs():
         run.length = harness.length_policy.cut_length(run.length, harness.length_unit)
