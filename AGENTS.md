@@ -7,7 +7,7 @@ This file provides guidance to LLM agents working in this repository.
 Loome is a Python library and CLI for describing aircraft wiring harnesses in plain Python. A spec file defines
 components, pins, terminals, wires, shields, disconnects, CAN buses, and optional bundle topology; the CLI executes
 the spec, expects a module-level `harness: Harness`, then renders SVG schematics, bundle diagrams, BOMs, fuse
-schedules, or validation output.
+schedules, netlists, cut lists, termination reports, revision comparisons, or validation output.
 
 The package is source-layout under `src/loome`. Public API re-exports live in `src/loome/__init__.py`. User-facing
 documentation is in `README.md`; realistic usage is in `examples/minimal.py`, `examples/n14ev_axis/`, and
@@ -21,7 +21,7 @@ This project uses `uv` and requires Python >= 3.13.
 
 - Install dev deps: `uv sync`
 - Run the CLI: `uv run loome <subcommand> <spec.py>`
-- CLI subcommands: `render`, `bundle`, `bom`, `fuses`, `validate`
+- CLI subcommands: `render`, `bundle`, `bom`, `fuses`, `validate`, `cut-list`, `terminations`, `netlist`, `diff`
 - Run all tests: `uv run pytest`
 - Run one test: `uv run pytest tests/test_bom.py::test_name -xvs`
 - Lint and format: `uv run ruff check --fix` and `uv run ruff format`
@@ -32,22 +32,28 @@ YAML checks, EOF/trailing whitespace fixes, Ruff format/check, and `uv lock --ch
 
 ## CLI Pipeline And Side Effects
 
-All CLI commands load specs through `cli.py::_load_harness`:
+Use `uv run loome --help` and the subcommand help for flags. `diff` takes two specs and is read-only.
 
-1. `exec()` the spec into a fresh namespace.
-2. Retrieve `harness`; exit with an error if missing.
-3. Call `harness.autodetect(namespace)`.
-4. Call `assign_wire_ids(harness, spec_path, persist=..., check=...)`.
+- `spec.py::load_spec(path)` executes trusted Python, checks for a module-level `Harness`, and calls
+  `harness.autodetect(namespace)`. It raises `SpecLoadError` on failure. It does not assign IDs.
+- `cli.py::_load_harness` then calls `assign_wire_ids()`. CLI commands read the registry by default.
+  Use `--check-wire-ids` to detect drift and `--write-wire-ids` to persist an intentional change.
+  In Python, passing a path defaults to writing. Use `persist=False` to preview or pass `None` to skip registry I/O.
+- `render -o <directory>` writes a sanitized SVG per rendered component. File output draws the whole harness.
+  Builder mode writes an HTML checklist and saves progress separately from the wire registry.
+- `validate` reports structured wiring and topology diagnostics. Any diagnostic causes a nonzero exit.
+  Use `--format json` for machine-readable output.
 
-All CLI commands read an existing `<spec>.wires.yaml` when present, but leave it unchanged by default. Pass
-`--write-wire-ids` to persist generated IDs or `--check-wire-ids` to fail when the generated assignment would change the
-sidecar. For tests or scratch code that should not read or write a sidecar, call `assign_wire_ids(harness, None)`.
+## Installed N14EV Wings
 
-`render -o <directory>` creates one SVG per rendered component using sanitized component labels. `render -o <file>`
-creates a whole-harness SVG. Full schematic SVGs get the sticky-header JavaScript injected; per-component SVGs do not.
+Preserve installed markings, wing disconnect pin assignments and A/B orientation in both variants.
+The pitot signal at Left Wing Root pin 5 is `AD22W18B` on the wing side. The left and right light grounds
+are `LGHT14B18` and `LGHT14B19`. OAT is unmarked (`Shield(marked=False)`), with `AD22SH20` for tracking only.
 
-`validate` currently reports bundle-topology warnings only and exits non-zero if any warning is produced. Broader
-semantic validation is backlog work.
+Run `uv run pytest tests/test_as_built.py` after changing identities, wiring, disconnects or reports.
+The independent wing fixtures document installed hardware. Verify against the actual build before changing them.
+Both registries cover entire harnesses. The examples still have incomplete CAN routing, so use
+`loome bom <spec> --check-wire-ids` to check registry drift independently of topology warnings.
 
 ## Architecture Map
 
@@ -58,7 +64,11 @@ semantic validation is backlog work.
   `PortBuilder`.
 - `harness.py`: object registration, namespace autodetection, segment collection, bundle length resolution, bundle
   validation.
-- `wire_ids.py`: stable wire ID assignment and `<spec>.wires.yaml` persistence.
+- `Harness.resolve()` builds a `ResolvedGraph` with effective pin bindings and adjacency. Rebuild after DSL edits.
+- `wire_ids.py`: staged ID assignment, collision checks and atomic `<spec>.wires.yaml` persistence.
+- `fabrication.py`: physical runs, cable sections and disconnect sides. Reuse `assignment.plan` or
+  `plan_fabrication(harness)` when producing reports and labels.
+- `validation.py`: structured diagnostics. `exports.py`, `terminations.py` and `revisions.py` provide report formats.
 - `bundles.py`, `buses.py`, `disconnects.py`: physical topology, CAN bus ordering, inline connector metadata.
 - `layout/engine.py`: schematic row/section layout. `layout/ordering.py` is the source of truth for pin and leg order.
   `layout/bundle_layout.py` lays out bundle topology diagrams.
@@ -186,7 +196,7 @@ Shielded port disconnects and fully covered standalone `Shield(...)` groups auto
 coverage of a standalone shield raises because it is physically inconsistent; use `between_shield()` for explicit
 overrides.
 
-BOM output lists disconnect pin rows. Ordinary disconnect-split wires become `IDA` and `IDB` rows. CAN disconnects split
+BOM output lists disconnect pin rows. Ordinary wires and shielded cables split at disconnects become `IDA` and `IDB` rows. CAN disconnects split
 the adjacent CAN cable into side A/B cable rows while disconnect pin rows reference the base cable ID.
 
 ## Layout And Rendering Notes
@@ -234,7 +244,10 @@ unless it is an intentional fixture or documentation asset.
 
 ## Testing Map
 
-- `tests/test_model` does not exist; model behavior is covered across the suite.
+- `tests/test_resolution.py` and `tests/test_effective_wiring.py`: effective connections and physical orientation.
+- `tests/test_identity_safety.py` and `tests/test_as_built.py`: registry integrity and installed wing labels.
+- `tests/test_exports.py`, `tests/test_terminations.py` and `tests/test_revisions.py`: fabrication reports.
+- `tests/test_spec.py` and `tests/test_validation.py`: loading and diagnostic behavior.
 - `tests/test_wire_ids.py`: systems, stable sidecar IDs, shield IDs, CAN pair IDs, fingerprints.
 - `tests/test_bom.py`: fuse tracing, fuse/CB blocks, terminal-to-terminal autodetect, shielded cable rows, CAN BOM rows,
   CSV/markdown parsing.
@@ -248,14 +261,14 @@ unless it is an intentional fixture or documentation asset.
 - `tests/test_cli.py`: subprocess CLI behavior and directory render output.
 - `tests/test_schematic_golden.py`: byte-level SVG golden check.
 
-The most fragile test is `test_schematic_golden.py`. It runs:
+The golden test renders into a temporary directory. To intentionally update the tracked fixture, run
 
 ```bash
 uv run loome render tests/fixtures/schematic_spec.py -o tests/fixtures/schematic_golden.svg
 ```
 
 Regenerate `tests/fixtures/schematic_golden.svg` only for intentional rendering changes, then inspect both the SVG and
-diff. Wire-ID sidecars remain unchanged unless `--write-wire-ids` is passed.
+diff. CLI sidecar writes require `--write-wire-ids`.
 
 ## Coding Guidance
 
