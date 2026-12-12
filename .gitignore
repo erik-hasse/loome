@@ -8,6 +8,8 @@ wheels/
 
 # Virtual environments
 .venv
+.coverage
+/coverage.md
 
 # IDE / OS
 .idea/

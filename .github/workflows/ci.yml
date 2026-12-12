@@ -38,4 +38,11 @@ jobs:
         run: uv sync --locked --all-groups
 
       - name: Test
-        run: uv run pytest -q
+        run: uv run pytest -q --cov=loome --cov-report=term-missing --cov-report=markdown:coverage.md
+
+      - name: Publish coverage in the job summary
+        if: always()
+        run: |
+          if test -s coverage.md; then
+            cat coverage.md >> "$GITHUB_STEP_SUMMARY"
+          fi

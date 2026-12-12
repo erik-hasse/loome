@@ -108,7 +108,8 @@ Keep installed N14EV constraints in [AGENTS.md](AGENTS.md) in force across every
   Add stable endpoint identities independent of display names and an explicit parallel-conductor identifier.
 - [ ] **Spec loader follow-up** — add a subprocess mode for isolating trusted specs with process-global side effects.
 
-- [ ] **Coverage and invariant testing** — publish test coverage in CI and add focused invariants for
+- [x] Publish test coverage in the CI job summary and log missing lines.
+- [ ] **Invariant testing** — extend focused invariants for
   wire-ID uniqueness, BOM/builder/netlist parity, endpoint-direction independence, declaration-order
   independence, class-vs-instance wiring, and isolation of mutable state across component/container
   instances.
